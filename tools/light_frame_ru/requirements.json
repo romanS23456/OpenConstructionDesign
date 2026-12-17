@@ -1,0 +1,23 @@
+{
+  "schema": "ocd.light_frame_ru.requirements.v1",
+  "edition_status": "needs_engineer_confirmation",
+  "scope": "Single-storey straight light timber wall panel; geometry pilot only",
+  "source": {
+    "document": "SP 352.1325800.2017",
+    "amendment_observed": 1,
+    "official_publication": "https://minstroyrf.gov.ru/docs/16895/",
+    "clause_5_2": "https://docs.cntd.ru/document/550507454/titles/7DA0K5",
+    "consolidated_reference": "https://meganorm.ru/mega_doc/norm_update_26042025/pravila/0/sp_352_1325800_2017_svod_pravil_zdaniya_zhilye.html",
+    "review_date": "2026-12-17"
+  },
+  "checks": [
+    {"id": "NORM_EDITION", "reference": "SP 352.1325800.2017 and applicable referenced standards", "state": "not_evaluated", "need": "Confirm current editions, amendments, applicability and calculation methods with a qualified engineer."},
+    {"id": "DESIGN_LOADS", "reference": "SP 352.1325800.2017 clause 5.2; SP 20.13330", "state": "not_evaluated", "need": "Site, load paths, permanent, imposed, snow, wind and applicable combinations."},
+    {"id": "TIMBER_RESISTANCE", "reference": "SP 352.1325800.2017 clause 5.2; SP 64.13330", "state": "not_evaluated", "need": "Known timber grade, moisture, actual dimensions, service conditions and design resistances."},
+    {"id": "STRENGTH_STABILITY_DEFLECTION", "reference": "SP 64.13330", "state": "not_evaluated", "need": "Studs, lintels, plates, bearing perpendicular to grain, buckling, deflection and load transfer."},
+    {"id": "WALL_CONNECTIONS", "reference": "SP 352.1325800.2017 section 11.4; SP 64.13330", "state": "not_evaluated", "need": "Engineer-reviewed fastening, anchorage, wall bracing, sheathing and uplift resistance."},
+    {"id": "BUILDING_SYSTEM", "reference": "SP 352.1325800.2017 clause 5.2; SP 22.13330", "state": "not_evaluated", "need": "Complete building, support conditions, soil and foundation, roof, floors, stability, applicable seismic and other requirements."},
+    {"id": "OTHER_DISCIPLINES", "reference": "Applicable fire, thermal, moisture and durability standards", "state": "not_evaluated", "need": "Review enclosure, fire, durability and construction details."},
+    {"id": "INDEPENDENT_VALIDATION", "reference": "Project verification policy (not a code clause)", "state": "not_evaluated", "need": "Independent benchmark calculations and engineering review before any release for construction."}
+  ]
+}

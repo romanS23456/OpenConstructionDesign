@@ -1,0 +1,16 @@
+{
+  "schema": "ocd.light_frame_ru.wall.v1",
+  "units": "mm",
+  "wall": {
+    "id": "PILOT_W01",
+    "length_mm": 4200,
+    "height_mm": 3000,
+    "board_depth_mm": 150,
+    "max_stud_spacing_mm": 600,
+    "top_plates": 2,
+    "openings": [
+      {"id":"W01","kind":"window","x_mm":650,"width_mm":1000,"sill_mm":900,"height_mm":1200,"header_depth_mm":200,"header_plies":3},
+      {"id":"D01","kind":"door","x_mm":2350,"width_mm":900,"sill_mm":0,"height_mm":2100,"header_depth_mm":200,"header_plies":3}
+    ]
+  }
+}

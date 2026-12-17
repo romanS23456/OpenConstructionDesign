@@ -25,6 +25,9 @@ mod element;
 /// Sparse symmetric solver (profile LDL^T, RCM order), shared with form finding in geometry.
 pub mod skyline;
 mod solve;
+pub mod lintel_screen;
+#[cfg(test)]
+mod lintel_screen_tests;
 #[cfg(test)]
 mod tests;
 

@@ -1,0 +1,50 @@
+name: Light-frame pilot
+on:
+  push:
+    branches: [feature/lintel-screening-n02]
+    paths:
+      - 'tools/light_frame_ru/**'
+      - 'crates/fem/**'
+      - '.github/workflows/light-frame-ru.yml'
+  pull_request:
+    paths:
+      - 'tools/light_frame_ru/**'
+      - 'crates/fem/**'
+      - '.github/workflows/light-frame-ru.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: light-frame-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install IFC and Lua test dependencies
+        run: |
+          python -m pip install ifcopenshell==0.9.0.post1
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends liblua5.4-0
+          python -c "import ifcopenshell, ctypes.util; assert ctypes.util.find_library('lua5.4')"
+      - name: Test IFC, transfer and reference checks
+        run: python -m unittest discover -s tools/light_frame_ru -v
+
+  rust-fem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust compiler
+        run: rustup toolchain install 1.95.0 --profile minimal
+      - name: Test the dependency-free native FEM crate
+        run: |
+          rustc +1.95.0 --edition=2021 --test crates/fem/src/lib.rs -o "$RUNNER_TEMP/ddc-fem-tests"
+          "$RUNNER_TEMP/ddc-fem-tests"

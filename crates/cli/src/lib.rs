@@ -15,6 +15,7 @@ pub mod export;
 pub mod gen;
 pub mod ifc_diff;
 pub mod info;
+pub mod lintel;
 pub mod load;
 pub mod new;
 pub mod check;
@@ -89,6 +90,9 @@ ddc <command> [options]     batch work on model files, no window, no GPU
       changing the file; exit 2 when they differ or the file is damaged.
   ddc check <file> [--fail-on error|warning|never] [--json]
       Run the model checks; exit 1 when a finding reaches the --fail-on level (default error).
+  ddc lintel-screen <panel.ddc> <case.json> [--json]
+      Read a native rectangular solid panel and screen one lintel using supplied loads.
+      Returns preliminary JSON only; exit 2 if model, end seats or case are unsupported.
   ddc ifc-diff <a.ifc> <b.ifc> [--json]
       Compare two IFC files by GlobalId: classes, attributes, property and quantity sets,
       classification references, relations and placements. Exit 0 equal, 1 differences,

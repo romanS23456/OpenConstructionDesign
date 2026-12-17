@@ -1400,10 +1400,19 @@ fn every_failure_reads_error_what_message() {
 
 #[test]
 fn every_command_help_is_its_own_text() {
-    let cmds = ["open", "info", "batch", "new", "run", "tool", "ai", "ai-profile"];
+    let mut cmds = vec!["open", "info", "batch", "new", "run", "ai-profile", "lintel-screen"];
+    if cfg!(feature = "ai") {
+        cmds.extend(["tool", "ai"]);
+    } else {
+        for c in ["tool", "ai"] {
+            let o = ddc(&[c, "--help"]);
+            assert_eq!(o.status.code(), Some(2), "{c}");
+            assert!(String::from_utf8_lossy(&o.stderr).contains("--features ai"));
+        }
+    }
     let all = String::from_utf8_lossy(&ddc(&["--help"]).stdout).to_string();
     let mut seen: Vec<String> = vec![];
-    for c in cmds {
+    for &c in &cmds {
         for flag in ["--help", "-h"] {
             let o = ddc(&[c, flag]);
             let t = String::from_utf8_lossy(&o.stdout).to_string();

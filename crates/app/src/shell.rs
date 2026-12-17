@@ -65,6 +65,7 @@ mod props_contract;
 #[cfg(test)]
 mod t2_tests;
 pub(crate) mod panels;
+mod pilot_window;
 pub(crate) mod project_seam;
 pub(crate) mod prop_head;
 pub(crate) mod prop_multi;
@@ -258,6 +259,7 @@ pub fn tokens(th: &Theme) -> Tokens {
 
 pub struct EditorApp {
     pub ed: Editor,
+    pilot_window: pilot_window::Dialog,
     pub plan: PlanView,
     pub view: Viewport,
     /// Show-as-built player over the 3D view (`reveal`); none: the scene as it is.
@@ -489,6 +491,7 @@ impl EditorApp {
         let keys2 = ddc_ui::shortcuts2::Keymap::load(&sh.reg, crate::gfx::data_dir().as_deref());
         let mut app = Self {
             keys2,
+            pilot_window: Default::default(),
             seq: Default::default(),
             hint: None,
             handlers: Default::default(),
@@ -839,6 +842,10 @@ impl EditorApp {
             crate::roof_edge_tools::reset();
             h(self);
             self.sh.palette.note_used(id);
+            return true;
+        }
+        if id == "str.pilot_window" {
+            self.pilot_window.start(&self.ed.model);
             return true;
         }
         let ed = &mut self.ed;
@@ -1269,6 +1276,7 @@ impl EditorApp {
         if self.level_edit.is_some() {
             self.level_window(ctx);
         }
+        self.pilot_window.draw(&mut self.ed, ctx, self.sh.cat.lang);
         crate::roof_edge_ui::ui(self, ctx);
         crate::rebar_ui::ui(self, ctx);
         crate::level_ask::ui(self, ctx);

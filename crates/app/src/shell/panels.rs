@@ -133,6 +133,10 @@ impl EditorApp {
                 }
             }
             widgets::menu_divider(ui, &th);
+            if kit_row(ui, &th, None, &(super::pilot_window::title(self.sh.cat.lang).into(), String::new())).clicked() {
+                fire.push("str.pilot_window".into());
+                ui.close();
+            }
             // fired, not flagged: frecency and Repeat see menu use like Ctrl+I / Ctrl+,
             if kit_row(ui, &th, Some("import"), &r_import).clicked() {
                 fire.push("file.import".into());
