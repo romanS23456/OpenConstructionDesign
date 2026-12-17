@@ -36,13 +36,41 @@ The recipe uses the existing rectangular-profile extrusion and IFC-member APIs. 
 
 The requirements manifest records SP 352.1325800.2017, its observed amendment 1, clause 5.2 and the referenced SP 20.13330, SP 22.13330 and SP 64.13330. Exact applicable editions, amendments, provisions and calculation methods still require independent confirmation. No partial check is labelled a normative pass. All engineering checks remain `not_evaluated`. The output always has `construction_ready: false`, and the CLI refuses `--require-construction-ready` without creating output.
 
-The pilot does not select or calculate recommended header plies, board sizes or stud spacing from loads. They are explicit concept inputs. There is no analysis of strength, bearing, stability, deflection, sheathing, connections, anchorage, uplift, fire, moisture, enclosure, roof/floor interaction, corners or foundation. It cannot provide a whole-building design. Do not use any generated output to build, cut or purchase materials.
+The geometry generator does not select or calculate recommended header plies, board sizes or stud spacing from loads. They are explicit concept inputs. The preview generator itself does not analyse strength, bearing, stability, deflection, sheathing, connections, anchorage, uplift, fire, moisture, enclosure, roof/floor interaction, corners or foundation. It cannot provide a whole-building design. Do not use any generated output to build, cut or purchase materials.
 
 ## Verification roadmap
 
 1. Confirm normative applicability, editions, amendment dates, and clause-by-clause requirements with a qualified structural engineer.
 2. Add non-overridable calculation rules for loads and combinations, timber grades, actual dimensions, material properties, support conditions and limit states, with traceable normative references and regression cases.
-3. Compare the native FEM solver and independent SCAD calculations on analytical benchmarks, then on representative members, connections and complete panels. The separate `beam_reference.py` is an exact-arithmetic, synthetic simply-supported uniformly loaded beam benchmark, not an SP compliance calculation. No SCAD comparison has been performed.
+3. Compare the native FEM solver and independent SCAD calculations on analytical benchmarks, then on representative members, connections and complete panels. The separate `beam_reference.py` is an exact-arithmetic, synthetic simply-supported uniformly loaded beam benchmark, not an SP compliance calculation. The independent lintel screening check is described below; it does not verify the native FEM solver.
 4. Verify native geometry and model persistence, then extend to wall joints, wall systems, bracing, floors, roofs and foundations. Release for actual construction requires independently checked engineering calculations and applicable professional review.
 
 The Russian standards source URLs and specific missing checks are recorded in `requirements.json`.
+
+## Lintel screening (separate CLI)
+
+```sh
+python3 tools/light_frame_ru/lintel_check.py --input tools/light_frame_ru/lintel_example.json
+```
+
+This optional companion command screens one **solid rectangular** lintel on two simple
+supports. It uses the clear opening plus half of each bearing length as the span
+between support centers. Point load positions are measured from the left support
+axis; uniform load acts over the whole modeled span. Input uses mm, MPa, kN, and kN/m
+as named. Full-width bearing and a supplied elastic modulus are assumed. The user
+supplies the loads and their source for each case, including any lintel self-weight.
+It reports support reactions, elastic bending stress and instantaneous deflection,
+and mean contact pressure. It does not infer a roof load from geometric contact or
+from the absence of a roof support right above the opening.
+
+Missing, null, or empty load cases give `BLOCKED_MISSING_LOADS`; no elastic modulus
+gives `BLOCKED_MISSING_ELASTIC_MODULUS` when cases are present. Blocking and invalid
+inputs return exit code 2. A successful numerical run returns exit code 0 and
+`SCREENING_ONLY`, never approval. In all reports, `construction_ready` stays false.
+This command does not change generator geometry, wall preview checks, or the OCD GUI.
+
+The example uses test loads, not a design combination. The tests compare the elastic
+solution to the closed-form uniform load case and to independently modeled
+concentrated-load displacement samples. They do not establish conformity.
+Local bearing resistance, strength/stability, stiffness over time, fasteners, and
+the project load path and combinations under SP 64 and SP 20 are outside the command.

@@ -1,0 +1,33 @@
+{
+  "member_id": "example-lintel",
+  "clear_opening_mm": 900,
+  "width_mm": 150,
+  "depth_mm": 150,
+  "left_bearing_mm": 50,
+  "right_bearing_mm": 50,
+  "elastic_modulus_mpa": 9000,
+  "load_cases": [
+    {
+      "id": "trial-10kN",
+      "source": "Illustrative sensitivity case, not a project load combination",
+      "uniform_load_kn_per_m": 0.1103248125,
+      "point_loads": [
+        {
+          "x_mm": 600,
+          "force_kn": 10
+        }
+      ]
+    },
+    {
+      "id": "trial-25kN",
+      "source": "Illustrative sensitivity case, not a project load combination",
+      "uniform_load_kn_per_m": 0.1103248125,
+      "point_loads": [
+        {
+          "x_mm": 600,
+          "force_kn": 25
+        }
+      ]
+    }
+  ]
+}
