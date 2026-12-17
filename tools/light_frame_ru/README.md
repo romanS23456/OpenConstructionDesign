@@ -101,3 +101,25 @@ exit code 2 with `BLOCKED_MISSING_LOADS`. The optional loads JSON can contain on
 no manual geometry override in IFC mode. Invalid model geometry has status
 `BLOCKED_MODEL_GEOMETRY`. A detected seat is not proof of actual load transfer,
 wood grade or capacity. This is not a direct PLN or DDC reader or a GUI feature.
+
+## Optional comparison against bearing resistance
+
+```sh
+python3 tools/light_frame_ru/lintel_check.py --input tools/light_frame_ru/lintel_example.json --bearing tools/light_frame_ru/lintel_bearing_example.json
+```
+
+The optional bearing file supplies effective contact length and width at each
+end, not larger than the geometry. Provide an explicit reaction and final
+design resistance across grain per end and combination, with their sources.
+The command compares mean pressure (reaction divided by effective area) against
+the supplied resistance. It does not choose resistance or factors under SP 64,
+derive project reactions from trial loads, check splitting, extrapolate load
+combinations or approve a connection. A project case tied to IFC must supply the
+exact `model_ifc_sha256` from the geometry report. The member ID must match.
+
+A `trial` remains `TRIAL_ONLY` even if both contacts are below the supplied
+values. Missing bearing cases block the comparison. With `project_uls` the
+output flags numerical exceedance (exit 3); otherwise it reports only that
+there is no exceedance in the supplied cases. This is not a compliance
+decision, including when all provided cases come from a project model. The
+existing beam analysis retains its original status and fail-closed behavior.

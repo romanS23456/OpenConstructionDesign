@@ -144,6 +144,7 @@ def main():
     source.add_argument("--ifc", type=Path, help="read geometry from a panel IFC")
     parser.add_argument("--member", help="exact IFC name or GlobalId of the lintel")
     parser.add_argument("--loads", type=Path, help="optional JSON with only stiffness and load cases")
+    parser.add_argument("--bearing", type=Path, help="optional JSON with contact, reactions and resistance")
     args = parser.parse_args()
     if args.ifc is not None and not (args.member and args.member.strip()):
         parser.error("--ifc requires --member")
@@ -169,10 +170,18 @@ def main():
             report["geometry_evidence"] = evidence
         else:
             report = evaluate(read_json(args.input))
+        if args.bearing is not None:
+            from lintel_bearing import check_bearing
+            report["bearing_check"] = check_bearing(report, read_json(args.bearing))
     except (ValueError, OSError) as exc:
         print(f"Invalid lintel input: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2, allow_nan=False))
+    bearing_status = report.get("bearing_check", {}).get("status")
+    if bearing_status == "INPUT_RESISTANCE_EXCEEDED":
+        return 3
+    if bearing_status == "BLOCKED_MISSING_BEARING_CASES":
+        return 2
     return 0 if report["status"] == "SCREENING_ONLY" else 2
 
 

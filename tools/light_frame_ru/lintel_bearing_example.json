@@ -1,0 +1,31 @@
+{
+  "member_id": "example-lintel",
+  "basis": "trial",
+  "contact": {
+    "left": {
+      "width_mm": 150,
+      "length_mm": 50,
+      "source": "Illustrative full contact, not a measured seat"
+    },
+    "right": {
+      "width_mm": 150,
+      "length_mm": 50,
+      "source": "Illustrative full contact, not a measured seat"
+    }
+  },
+  "cases": [
+    {
+      "id": "synthetic-bearing",
+      "reaction_source": "Illustrative end reactions, not project demand",
+      "resistance_source": "Illustrative resistance, not a normative value",
+      "left": {
+        "reaction_kn": 10,
+        "design_resistance_mpa": 2
+      },
+      "right": {
+        "reaction_kn": 16,
+        "design_resistance_mpa": 2
+      }
+    }
+  ]
+}
