@@ -21,16 +21,26 @@ The example is synthetic; it is not a designed wall for an actual house. It yiel
 - `preview_not_for_construction.lua`: a script for OCD's existing Lua API.
 - `cut_list_preview.csv`: theoretical part dimensions for debugging only, explicitly marked as not for construction. It has no tolerances, saw kerf, waste, purchasing lengths or fabrication approval.
 
-## Native integration (not yet verified)
+## Native panel round-trip (headless)
 
-With a separately built and compatible OCD CLI, attempt the native smoke test:
+With a separately built OCD CLI, run the native preview:
 
 ```sh
 ddc run --new frame-preview/preview_not_for_construction.lua --out panel-preview.ddc
 ddc info panel-preview.ddc --verify --json
 ```
 
-The recipe uses the existing rectangular-profile extrusion and IFC-member APIs. The tests execute emitted Lua against a mock host using Lua 5.4 if available; they do not prove native geometry, IFC export or editable analytical beam behaviour. Native CLI and GUI checks remain required. Do not treat geometric integrity as structural adequacy.
+The recipe uses the existing rectangular-profile extrusion and IFC-member APIs. To
+generate two synthetic panel revisions, reopen both as native projects, compare
+quantities and show that the old lintel case is refused for the new model:
+
+```sh
+python3 tools/light_frame_ru/native_panel_smoke.py --ddc target/debug/ddc --out panel-round-trip
+```
+
+This is headless automation on new files, not interactive editing of an existing
+window, a native analytical-frame generator, or structural approval. The Python
+unit tests also exercise emitted Lua against a mock host when Lua is available.
 
 ## Normative boundary
 
@@ -194,6 +204,10 @@ accepts an isolated panel of straight, uncut boxes with two full-width contactin
 end seats. It refuses overlapping lintels or unexpected contact below, reads a
 private copy, never writes the model, and does not infer a material grade, loads,
 strength or code compliance. It always reports `construction_ready: false`.
+Reports include a `model_revision` for the private snapshot used. Pass that
+value in a future case to reject stale geometry. An omitted revision produces an
+explicitly unbound trial. A matching snapshot does **not** authenticate the load
+or turn the result into a project check.
 Use the independent reference tests for numerical checks and retain the separate
 structural model for design verification. GUI selection, slanted or compound
 members, and automatic load take-down are outside this pilot.

@@ -30,6 +30,7 @@ struct Case {
     e_pa: f64,
     uniform_n_per_m: f64,
     points: Vec<Point>,
+    model_revision: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -166,6 +167,23 @@ fn evaluate(path: &Path, case: &Case) -> Result<Value> {
             "use an isolated solids-only panel".into(),
         ));
     }
+    // Fingerprint the actual private copy being screened, not the input filename
+    // or the published release. This is a stale-result guard, not provenance or approval.
+    let model_revision = format!(
+        "ddc-content/1:{:016x}",
+        m.content_hash()
+            .map_err(|e| ("model_read_failed", e.to_string()))?
+    );
+    let case_binding = match case.model_revision.as_deref() {
+        Some(revision) if revision != model_revision => {
+            return Err((
+                "stale_model_revision",
+                format!("load case belongs to {revision:?}, current model is {model_revision}"),
+            ));
+        }
+        Some(_) => "snapshot_matched_trial",
+        None => "unbound_trial",
+    };
     let expected = counts
         .iter()
         .find(|(k, _)| *k == "solid")
@@ -256,6 +274,7 @@ fn evaluate(path: &Path, case: &Case) -> Result<Value> {
         .map_err(|e| ("screening_failed", e.to_string()))?;
     Ok(json!({
         "schema": SCHEMA, "status": "preliminary", "construction_ready": false,
+        "model_revision": model_revision, "case_binding": case_binding,
         "geometry_source": "native_ddc_solids",
         "members": {"lintel": {"id":h.id,"name":h.name}, "left_support": {"id":l.id,"name":l.name}, "right_support": {"id":r.id,"name":r.name}},
         "geometry": {"axis":if axis == 0 {"X"} else {"Y"}, "clear_opening_m":clear,
