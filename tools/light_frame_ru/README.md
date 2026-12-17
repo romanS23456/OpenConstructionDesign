@@ -74,3 +74,30 @@ solution to the closed-form uniform load case and to independently modeled
 concentrated-load displacement samples. They do not establish conformity.
 Local bearing resistance, strength/stability, stiffness over time, fasteners, and
 the project load path and combinations under SP 64 and SP 20 are outside the command.
+
+## Read a lintel and its seats from a panel IFC
+
+The optional IFC mode needs IfcOpenShell (verified with 0.9.0.post1). It does not
+use or require the desktop application or change the IFC.
+
+```sh
+python3 tools/light_frame_ru/lintel_check.py --ifc panel.ifc --member "HEADER-01"
+python3 tools/light_frame_ru/lintel_check.py --ifc panel.ifc --member "HEADER-01" --loads loads.json
+```
+
+Select the beam by its exact IFC name or GlobalId. Supply a panel-only IFC (up to
+500 represented beams, members, columns, or building-element proxies). The program
+reads tessellated geometry in world coordinates and checks the six exterior faces.
+It supports rectangular members aligned to project X/Y, with one full-width
+rectangular geometric seat at each end. It stops for missing, ambiguous, partial,
+penetrating or intermediate seats in this supported geometry; the tolerance is
+0.05 mm for coordinate comparisons only. The opening is measured between the inner
+faces of the seats; left and right are defined by increasing longitudinal coordinate.
+Each report includes the detected elements and the source IFC fingerprint.
+
+Without a loads file the command still reports the extracted geometry, but returns
+exit code 2 with `BLOCKED_MISSING_LOADS`. The optional loads JSON can contain only
+`elastic_modulus_mpa` and `load_cases`; copy those keys from the example. There is
+no manual geometry override in IFC mode. Invalid model geometry has status
+`BLOCKED_MODEL_GEOMETRY`. A detected seat is not proof of actual load transfer,
+wood grade or capacity. This is not a direct PLN or DDC reader or a GUI feature.

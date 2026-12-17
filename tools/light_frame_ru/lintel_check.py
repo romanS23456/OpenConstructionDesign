@@ -139,12 +139,36 @@ def reject_duplicate_keys(pairs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--input", type=Path, help="manual geometry and loads JSON")
+    source.add_argument("--ifc", type=Path, help="read geometry from a panel IFC")
+    parser.add_argument("--member", help="exact IFC name or GlobalId of the lintel")
+    parser.add_argument("--loads", type=Path, help="optional JSON with only stiffness and load cases")
     args = parser.parse_args()
+    if args.ifc is not None and not (args.member and args.member.strip()):
+        parser.error("--ifc requires --member")
+    if args.input is not None and (args.member is not None or args.loads is not None):
+        parser.error("--member and --loads are only used with --ifc")
+
+    def read_json(path):
+        return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=reject_duplicate_keys)
+
     try:
-        payload = json.loads(args.input.read_text(encoding="utf-8-sig"),
-                             object_pairs_hook=reject_duplicate_keys)
-        report = evaluate(payload)
+        if args.ifc is not None:
+            from lintel_ifc import read_ifc
+            loads = fields(read_json(args.loads), (), ("elastic_modulus_mpa", "load_cases")) if args.loads else {}
+            try:
+                geometry, evidence = read_ifc(args.ifc, args.member)
+            except (OSError, ValueError, RuntimeError) as exc:
+                print(json.dumps({"schema": "ocd.light_frame_ru.lintel_screening.v1",
+                                  "status": "BLOCKED_MODEL_GEOMETRY", "reason": str(exc),
+                                  "normative_result": "NOT_EVALUATED",
+                                  "construction_ready": False, "cases": []}, indent=2))
+                return 2
+            report = evaluate({**geometry, **loads})
+            report["geometry_evidence"] = evidence
+        else:
+            report = evaluate(read_json(args.input))
     except (ValueError, OSError) as exc:
         print(f"Invalid lintel input: {exc}", file=sys.stderr)
         return 2
