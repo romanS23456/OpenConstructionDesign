@@ -167,9 +167,29 @@ Use the existing native FEM library rather than starting a separate solver.
   the existing Rust model and application tools; expose through the app and MCP
   only after reproducible tests link inputs, model revision and results.
 
-The first Rust slice, `ddc_fem::lintel_screen`, calls the existing FEM solver
-for one simply supported rectangular member under explicitly supplied vertical
-loads. Its tests compare reactions and displacements against independent
-reference cases. It is not yet a native BIM-selection, normative, CLI or GUI
-workflow. Port geometry extraction, case binding and audit reporting next;
-do not infer roof loads or design approval from a geometry-only test.
+The native pilot uses the existing FEM solver and reads the saved panel directly:
+
+```sh
+ddc lintel-screen panel.ddc case.json
+```
+
+```json
+{
+  "lintel": "header",
+  "left_support": "left_stud",
+  "right_support": "right_stud",
+  "e_pa": 9000000000,
+  "uniform_n_per_m": 0,
+  "points": [{"x_m": 0.6, "downward_n": 10000}]
+}
+```
+
+Names must identify exactly one solid each. Left and right are in positive model
+X or Y order, and point offsets start at the left bearing centroid. This command
+accepts an isolated panel of straight, uncut boxes with two full-width contacting
+end seats. It refuses overlapping lintels or unexpected contact below, reads a
+private copy, never writes the model, and does not infer a material grade, loads,
+strength or code compliance. It always reports `construction_ready: false`.
+Use the independent reference tests for numerical checks and retain the separate
+structural model for design verification. GUI selection, slanted or compound
+members, and automatic load take-down are outside this pilot.

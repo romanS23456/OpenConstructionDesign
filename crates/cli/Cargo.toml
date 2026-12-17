@@ -31,6 +31,8 @@ ddc-io = { path = "../io" }
 ddc-ops = { path = "../ops" }
 ddc-script = { path = "../script" }
 ddc-ai = { path = "../ai" }
+ddc-fem = { path = "../fem" }
+serde.workspace = true
 serde_json.workspace = true
 ddc-app = { path = "../app", default-features = false, optional = true }
 

@@ -23,6 +23,7 @@ pub enum Cmd {
         verify: bool,
     },
     Check(crate::check::CheckArgs),
+    LintelScreen(crate::lintel::Args),
     IfcDiff {
         a: PathBuf,
         b: PathBuf,
@@ -63,6 +64,20 @@ pub fn parse(argv: &[OsString]) -> Result<Parsed, String> {
         }
         Some(c) if asks_help && crate::help_of(c).is_some() && !matches!(c, "ai" | "tool") => {
             return Ok(Parsed { cmd: Cmd::Usage(crate::help_of(c).unwrap_or_default()), json: false, quiet: false });
+        }
+        Some("lintel-screen") => {
+            let paths: Vec<_> = argv[1..].iter().filter(|a| *a != "--json" && *a != "--quiet").collect();
+            if paths.len() != 2 || paths.iter().any(|a| a.to_string_lossy().starts_with('-')) {
+                return Err("lintel-screen: expected a .ddc panel and a JSON load case".into());
+            }
+            return Ok(Parsed {
+                cmd: Cmd::LintelScreen(crate::lintel::Args {
+                    panel: PathBuf::from(paths[0]),
+                    case: PathBuf::from(paths[1]),
+                }),
+                json: true,
+                quiet: true,
+            });
         }
         Some("ai-profile") => {
             let (a, json, quiet) = crate::ai_profile::parse(&argv[1..])?;
