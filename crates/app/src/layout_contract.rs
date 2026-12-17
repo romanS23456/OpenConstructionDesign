@@ -4933,8 +4933,33 @@ fn ribbon_mirrors_in_arabic() {
             }
         }
     }
+    // a large split button: its arrow sits after the second caption line, so a caption of two
+    // lines puts it on the reading side's end; a one-line caption centres it
+    let mut seen = vec![];
+    for lang in [Lang::Ar, Lang::En] {
+        let rtl = lang == Lang::Ar;
+        for w in [1366.0_f32, 1920.0] {
+            for tab in ["arch", "struct", "mep", "modify", "view"] {
+                let mut r = RibbonRig::new(lang, w, tab);
+                let p = r.settle(3);
+                let tip = format!(" - {}", r.cat.t("ribbon.split_tip"));
+                for c in p.controls.iter().filter(|c| c.rect.top() >= ddc_ui::theme::ribbon::TAB_H && c.label.ends_with(&tip)) {
+                    let full = c.label.trim_end_matches(&tip);
+                    let Some((m, _)) = band_button(&p, full) else { continue };
+                    let dx = c.rect.center().x - m.center().x;
+                    seen.push(format!("{lang:?} @{w} {tab} {full}: dx {dx:.1}"));
+                    if m.expand(1.0).contains_rect(c.rect) && dx.abs() > 1.0 {
+                        arrows += usize::from(rtl);
+                        if (dx < 0.0) != rtl {
+                            bad.push(format!("{lang:?} @{w} {full}: arrow {:?}, large main {m:?}", c.rect));
+                        }
+                    }
+                }
+            }
+        }
+    }
     assert!(bad.is_empty(), "{bad:#?}");
-    assert!(arrows >= 1, "no medium split button checked in Arabic");
+    assert!(arrows >= 1, "no split button with an off-centre arrow checked in Arabic: {seen:#?}");
 }
 
 /// A menu row shows its whole name: the text stays inside the row, before its keys.
@@ -6159,7 +6184,7 @@ fn click_control(lang: Lang, setup: fn(&mut EditorApp), label: &str) -> (EditorA
     (a, fire)
 }
 
-/// Select mode, nothing selected: level and a hint; no tool icons and no units toggle.
+/// Select mode, nothing selected: level, units and a hint; no tool icons.
 fn option_bar_idle(lang: Lang) {
     let ru = lang == Lang::Ru;
     let (p, a) = option_bar(lang, OPT_WIDE, |_| {});
@@ -6167,8 +6192,8 @@ fn option_bar_idle(lang: Lang) {
     assert_ne!(hint, "sel_chip.opt.sel_hint", "hint text missing");
     assert!(has_text(&p, &hint), "{lang:?}: hint missing in {:?}", p.text);
     assert!(has_text(&p, &crate::tr_lang(ru, "opt.level", &[])), "{lang:?}: no level caption");
-    assert!(!has_text(&p, &a.sh.cat.t("sel_chip.opt.units")), "{lang:?}: units sit in Select mode");
-    assert!(p.controls.len() <= 2, "{lang:?}: tool icons in Select mode {:?}", p.controls);
+    assert!(has_text(&p, &a.sh.cat.t("sel_chip.opt.units")), "{lang:?}: idle bar lost its units");
+    assert!(p.controls.len() <= 4, "{lang:?}: tool icons in Select mode {:?}", p.controls);
     assert!(p.elided.is_empty(), "{lang:?}: elided {:?}", p.elided);
 }
 

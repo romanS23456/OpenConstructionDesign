@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 OpenConstructionDesign Contributors
 """Compare supplied end reactions with supplied timber bearing resistance."""
 
-from lintel_check import fields, label, number
+from lintel_check import case_id, fields, label, number
 
 REACTION_TOLERANCE_KN = 0.001
 
@@ -40,7 +40,8 @@ def check_bearing(report, inputs):
         raise ValueError("bearing cases must be null or a list of up to 100 cases")
     for item in raw or []:
         c = fields(item, ("id", "reaction_source", "resistance_source", *sides))
-        row = {name: label(c[name], name) for name in ("id", "reaction_source", "resistance_source")}
+        row = {"id": case_id(c["id"]),
+               **{name: label(c[name], name) for name in ("reaction_source", "resistance_source")}}
         same_case = calculated.get(row["id"])
         row["reaction_binding"] = "beam_calculation" if same_case is not None else "separately_supplied"
         for side in sides:
@@ -64,19 +65,18 @@ def check_bearing(report, inputs):
         cases.append(row)
     if len({c["id"] for c in cases}) != len(cases):
         raise ValueError("bearing case IDs must be unique")
-    exceeds = any(c[s]["exceeds_input_resistance"] for c in cases for s in sides)
     if mismatches:
         status = "BLOCKED_REACTION_MISMATCH"
     elif basis == "project_uls" and any(c["reaction_binding"] == "beam_calculation" for c in cases):
         status = "BLOCKED_PROJECT_CASE_IS_SCREENING"
     elif not cases:
         status = "BLOCKED_MISSING_BEARING_CASES"
-    elif basis == "trial":
-        status = "TRIAL_ONLY"
-    elif exceeds:
-        status = "INPUT_RESISTANCE_EXCEEDED"
+    elif basis == "project_uls":
+        # Neither an IFC hash nor free-form source text binds these forces to a
+        # verified analysis input/model revision and its specific combination.
+        status = "BLOCKED_UNVERIFIED_PROJECT_PROVENANCE"
     else:
-        status = "NO_EXCEEDANCE_IN_SUPPLIED_CASES"
+        status = "TRIAL_ONLY"
     return {
         "schema": "ocd.light_frame_ru.bearing_comparison.v1",
         "status": status, "input_basis": basis, "construction_ready": False,

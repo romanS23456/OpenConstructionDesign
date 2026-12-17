@@ -41,7 +41,7 @@ pub fn is_body(kind: &str) -> bool {
     )
 }
 
-fn cat_of(d: Domain) -> &'static str {
+pub(crate) fn cat_of(d: Domain) -> &'static str {
     match d {
         Domain::Duct => "duct",
         Domain::Pipe => "pipe",
@@ -401,6 +401,12 @@ pub enum ClashFix {
         slab: i64,
         outer: Vec<(f64, f64)>,
         holes: Vec<Vec<(f64, f64)>>,
+    },
+    /// Every crossing of a group (same system x same element type), planned on apply.
+    Bulk {
+        key: super::ClashGroupKey,
+        mode: super::BulkMode,
+        gap: f64,
     },
 }
 
@@ -1016,6 +1022,9 @@ impl Model {
         up: bool,
         gap: f64,
     ) -> Result<ClashFix, Error> {
+        if is_mep(&item.a.0) && is_mep(&item.b.0) {
+            return self.clash_fix_jog(item, up, gap);
+        }
         let (run, other) = if is_mep(&item.a.0) {
             (&item.a, &item.b)
         } else if is_mep(&item.b.0) {
@@ -1023,14 +1032,25 @@ impl Model {
         } else {
             return invalid("reroute: no network run in the pair");
         };
-        let spec = self.mep_run(run.1)?;
-        if spec.slope != 0.0 {
-            return invalid("reroute: run with slope");
-        }
         let ob = self
             .clash_element_bounds(std::slice::from_ref(other))?
             .remove(0)
             .ok_or_else(|| Error::Invalid("reroute: obstacle not found".into()))?;
+        self.reroute_around(run.1, &ob, up, gap)
+    }
+
+    /// Hump of run `run` over (`up`) or under the box `ob`, with clearance `gap`.
+    pub(crate) fn reroute_around(
+        &self,
+        run: i64,
+        ob: &Aabb,
+        up: bool,
+        gap: f64,
+    ) -> Result<ClashFix, Error> {
+        let spec = self.mep_run(run)?;
+        if spec.slope != 0.0 {
+            return invalid("reroute: run with slope");
+        }
         let (w, h) = spec.section.envelope().wh();
         let (hh, margin) = (h / 2.0, gap + w / 2.0);
         let (z_new, pts) = (
@@ -1085,7 +1105,7 @@ impl Model {
         }
         let mut spec = spec;
         spec.points = dedup;
-        Ok(ClashFix::Reroute { run: run.1, spec })
+        Ok(ClashFix::Reroute { run, spec })
     }
 
     /// Sleeve: a "void" opening in a wall or a hole in a slab around the intersection, with clearance.
@@ -1206,6 +1226,8 @@ impl Model {
             ClashFix::SlabHole { slab, outer, holes } => {
                 self.set_slab_boundary(*slab, outer, holes)
             }
+            // one undo step comes from the caller's operation (`apply_check_fix`, a plan step)
+            ClashFix::Bulk { key, mode, gap } => self.clash_bulk_run(key, *mode, *gap).map(|_| ()),
         }
     }
 }

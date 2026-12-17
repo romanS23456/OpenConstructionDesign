@@ -1,5 +1,11 @@
 # What's new
 
+## 2.0.4
+- Clashes: repeated clashes are grouped by system and type and fixed with one click; touches are warnings, penetrations are measured; pipes jog around each other.
+- AI: 12 more hand-tool edits, drafts that survive exit, a region of a picture or PDF at full resolution, whole-building 3D renders, a name for every step.
+- Library and ERP: draft cost recipes from the works database, export as IfcCostItem, live quantities and cost on the family card, and the effect of a revision on the ERP estimate.
+- Roof overhang per edge, swapping a nested part on one instance, curtain wall mullion material, room use kind in schedules; generator refusals give the fix in numbers.
+
 ## 2.0.3
 - New icons: badges for + and x, centred plus and close, a paper clip for AI attachments; swap the family of a component or door.
 - Wall weight by layers, roof footprint editing, a flat roof at slope 0; the library card shows detail level, finishes and similar families.

@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import sys
+from unicodedata import normalize
 
 
 def fields(obj, required, optional=()):
@@ -28,9 +29,18 @@ def label(value, name):
     return value
 
 
+def case_id(value):
+    """Validate a canonical, case-sensitive ID without silently renaming it."""
+    if (not isinstance(value, str) or not 1 <= len(value) <= 250
+            or not value[0].isalnum() or normalize("NFKC", value) != value
+            or not all(c.isalnum() or c in "._:-" for c in value)):
+        raise ValueError("case ID: use a canonical identifier with letters/digits or ._:-, without spaces")
+    return value
+
+
 def solve_case(c, l, w, h, e, left, right):
     fields(c, ("id", "source", "uniform_load_kn_per_m", "point_loads"))
-    case_id = label(c["id"], "id")
+    identifier = case_id(c["id"])
     source = label(c["source"], "source")
     q = number(c["uniform_load_kn_per_m"], "uniform_load_kn_per_m", 10000)
     # Numerically, kN/m is N/mm. Point loads and all internal forces use N.
@@ -80,7 +90,7 @@ def solve_case(c, l, w, h, e, left, right):
         d = (c1*x - rl*x**3/6 + q*x**4/24
              + sum(p*max(0., x-a)**3/6 for a, p in points))/(e*inertia)
     return {
-        "id": case_id, "source": source,
+        "id": identifier, "source": source,
         "uniform_load_kn_per_m": q,
         "point_loads": [{"x_mm": x, "force_kn": p/1000} for x, p in points],
         "total_load_kn": total/1000, "reaction_left_kn": rl/1000,
@@ -178,8 +188,6 @@ def main():
         return 2
     print(json.dumps(report, indent=2, allow_nan=False))
     bearing_status = report.get("bearing_check", {}).get("status")
-    if bearing_status == "INPUT_RESISTANCE_EXCEEDED":
-        return 3
     if bearing_status and bearing_status.startswith("BLOCKED"):
         return 2
     return 0 if report["status"] == "SCREENING_ONLY" else 2

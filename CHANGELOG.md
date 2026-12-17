@@ -3,6 +3,40 @@
 What changed in each release, newest first. Downloads and the notes of every release:
 [GitHub releases](https://github.com/datadrivenconstruction/OpenConstructionDesign/releases).
 
+## 2.0.4 (2026-12-16)
+
+### Clashes
+- Repeated clashes are grouped by system and type; "Fix all like this" fixes a group as one step.
+- A touch is a warning, a penetration is measured by its length; MEP pipes jog around each other.
+
+### AI
+- 12 more hand-tool commands work as assistant tools, among them join, cut and lock edits.
+- Drafts survive exit and limits; a cut plan applies under "Just do it".
+- A refusal stops a tool only when the same call repeats; self-checks stop at half the budget.
+- Clash and create accept category aliases; lists report true totals when capped.
+- attachments_read opens a region of a picture or PDF page at full resolution; render_3d frames the whole building or any asked element.
+- Every tool has a display name in the chat steps.
+
+### Library
+- Draft recipe suggestions from the works database, with an optional local multilingual score.
+- Recipes export as IfcCostItem and construction resources; the family card shows recipe status, live quantities and cost.
+
+### ERP
+- See what a revision does to the ERP estimate, and compare estimates of other revisions side by side.
+
+### Modelling
+- Roofs: per-edge overhang in properties and form presets with numbers.
+- Swap a nested part on one instance without changing its type.
+- Curtain walls: a mullion and frame material.
+- Properties show a keynote row for the selection.
+- Room use kind in schedules and quantities; net concrete and labelled area bases.
+
+### Generator
+- Refusals give the fix in numbers; twist combined with level rotations, or on a circle, is refused with the reason.
+- No wall devices on bare stretches of a room side.
+- A large meeting room takes tables of six; a room with unmet needs tries other orders.
+- Headless runs reveal all levels, hide categories and generate from a spec into a project.
+
 ## 2.0.3 (2026-12-15)
 
 ### Icons

@@ -106,6 +106,7 @@ pub mod wall_profile_ui;
 pub mod where_is;
 pub mod geom_props;
 pub mod complib;
+pub mod recipe_calc;
 pub mod fam_label;
 pub mod gfx;
 #[cfg(feature = "gui")]
@@ -168,6 +169,7 @@ pub mod params_ui;
 pub mod fam_params_ui;
 pub mod fam_swap_ui;
 pub mod phase_ui;
+pub mod keynote_ui;
 pub mod plan_cull;
 pub mod pick_rules;
 pub mod plan_cycle;

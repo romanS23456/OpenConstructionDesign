@@ -7,7 +7,7 @@ use ddc_ui::theme::{space, Role};
 use ddc_ui::widgets::{self, Button, Cell, Column, RowState, Table};
 use egui::{self, Ui};
 
-use super::fetch::{RevStatus, Revision};
+use super::fetch::{dec, Cost, RevStatus, Revision};
 use super::{class_text, State, CLASSES};
 use crate::erp_panel::page::say;
 use crate::shell::EditorApp;
@@ -19,13 +19,15 @@ const ROWS: f32 = 10.0;
 const CELL_PAD: f32 = 28.0;
 const SWATCH: f32 = 10.0;
 
-enum Act {
+pub(super) enum Act {
     Ask(Option<Revision>),
     Pick(usize),
     Revision(String),
     Filter,
     Tint,
     Show,
+    CostPick(usize),
+    ShowKeys(Vec<String>),
 }
 
 /// A button that says why it is off.
@@ -134,6 +136,137 @@ fn picker(ui: &mut Ui, a: &EditorApp, s: &State, acts: &mut Vec<Act>) {
         if button(ui, a, "erp_revs.ask_diff", "erp_revs.ask_diff_tip", busy) {
             acts.push(Act::Ask(Some(r.clone())));
         }
+    }
+    if let Some(c) = &r.cost {
+        cost(ui, a, s, c, acts);
+    }
+}
+
+/// A decimal of the ERP in the style of the language; a change carries its sign.
+fn money(a: &EditorApp, v: &str, signed: bool) -> String {
+    let v = dec(v);
+    let t = crate::units::fmt_num_lang(v.abs(), 2, a.sh.cat.lang);
+    // a change that rounds to zero carries no sign
+    let shown = t.chars().any(|c| c.is_ascii_digit() && c != '0');
+    match (signed, v) {
+        (true, v) if v > 0.0 && shown => format!("+{t}"),
+        (_, v) if v < 0.0 && shown => format!("\u{2212}{t}"),
+        _ => t,
+    }
+}
+
+/// The estimate after each other revision already asked, beside this one: variants side by side.
+fn variants(ui: &mut Ui, a: &EditorApp, s: &State, this: &str, after: f64) {
+    let c = &a.sh.cat;
+    for r in s.revisions.iter().filter(|r| r.revision_id != this) {
+        let Some(Cost::Told(i)) = &r.cost else { continue };
+        let Some(t) = i.totals.as_ref().filter(|_| i.estimate) else { continue };
+        let diff = format!("{:.4}", dec(&t.after) - after);
+        let (n, total, diff) = (r.number.to_string(), money(a, &t.after, false), money(a, &diff, true));
+        let args = [("n", n.as_str()), ("after", total.as_str()), ("delta", diff.as_str())];
+        note(ui, a, &c.tf("erp_revs.cost.variant", &args));
+    }
+}
+
+/// What the revision does to the estimate in the ERP: totals, then the positions it touches.
+fn cost(ui: &mut Ui, a: &EditorApp, s: &State, cost: &Cost, acts: &mut Vec<Act>) {
+    let (c, th) = (&a.sh.cat, &a.sh.theme);
+    ui.add_space(space::SM);
+    say(ui, th, Role::Body, &c.t("erp_revs.cost.title"), None);
+    let i = match cost {
+        Cost::NoRoute => return note(ui, a, &c.t("erp_revs.cost.no_route")),
+        Cost::Failed(e) => {
+            let text = c.tf("erp_revs.failed", &[("e", e)]);
+            return say(ui, th, Role::Body, &text, Some(th.c("error")));
+        }
+        Cost::Told(i) => i,
+    };
+    let Some(t) = i.totals.as_ref().filter(|_| i.estimate) else {
+        return note(ui, a, &c.t("erp_revs.cost.no_estimate"));
+    };
+    let (now, after, delta) = (money(a, &t.current, false), money(a, &t.after, false), money(a, &t.delta, true));
+    let args = [("now", now.as_str()), ("after", after.as_str()), ("delta", delta.as_str())];
+    say(ui, th, Role::Body, &c.tf("erp_revs.cost.total", &args), None);
+    if t.unpriced_positions > 0 {
+        let n = t.unpriced_positions.to_string();
+        let text = c.tf("erp_revs.cost.unpriced", &[("n", n.as_str())]);
+        say(ui, th, Role::Body, &text, Some(th.c("warning")));
+    }
+    variants(ui, a, s, &i.revision_id, dec(&t.after));
+    note(ui, a, &c.t("erp_revs.cost.hint"));
+    let n = i.rows.len();
+    if n == 0 {
+        return note(ui, a, &c.t("erp_revs.cost.none"));
+    }
+    let titles = [c.t("erp_revs.cost.col.position"), c.t("erp_revs.cost.col.cost")];
+    let value = |p: &ddc_link::ImpactRow| match p.unpriced() {
+        true => c.t("erp_revs.cost.no_price"),
+        false => money(a, &p.cost_delta, true),
+    };
+    let mut cost_w = text_width(ui, &titles[1], th.font(Role::TableHeader));
+    for p in &i.rows {
+        cost_w = cost_w.max(text_width(ui, &value(p), th.font(Role::TableCell)));
+    }
+    let cols = [
+        Column::text(&titles[0]).fill(1.0).sortable(false),
+        Column::text(&titles[1]).fixed(cost_w + CELL_PAD).sortable(false),
+    ];
+    let pick = s.cost_pick;
+    let out = Table::new("ddc.erp_revs.cost", &cols, n)
+        .max_height(th.d().row * ROWS)
+        .show(
+            ui,
+            th,
+            &mut None,
+            |r| match pick == Some(r) {
+                true => RowState::Selected,
+                false => RowState::Normal,
+            },
+            |r, col| {
+                let p = &i.rows[r];
+                match col {
+                    0 => {
+                        let name = match p.ordinal.as_deref().filter(|o| !o.is_empty()) {
+                            Some(o) => format!("{o} {}", p.label),
+                            None => p.label.clone(),
+                        };
+                        Cell::text(name)
+                    }
+                    _ => Cell::text(value(p)),
+                }
+            },
+        );
+    if let Some(r) = out.clicked {
+        acts.push(Act::CostPick(r));
+    }
+    if let Some(d) = out.moved {
+        acts.push(Act::CostPick(pick.map_or(0, |p| p.saturating_add_signed(d).min(n - 1))));
+    }
+    let keys = |r: usize| {
+        let e = &i.rows[r].elements;
+        e.added.iter().chain(&e.removed).cloned().collect::<Vec<String>>()
+    };
+    // the whole name and the quantity of the picked position, which the table may cut
+    if let Some(p) = pick.and_then(|r| i.rows.get(r)) {
+        let (q, rate) = (money(a, &p.quantity_delta, true), money(a, &p.unit_rate, false));
+        let args = [("name", p.label.as_str()), ("qty", q.as_str()), ("unit", p.unit.as_str()), ("rate", rate.as_str())];
+        note(ui, a, &c.tf("erp_revs.cost.line", &args));
+    }
+    let present = s.present.as_ref().map(|(_, p)| p.clone());
+    let picked = pick.filter(|&r| r < n).map(keys);
+    let here = |k: &[String]| present.as_ref().is_some_and(|p| k.iter().any(|k| p.contains_key(k)));
+    let why = match &picked {
+        None => Some("erp_revs.pick_first"),
+        Some(k) if !here(k) => Some("erp_revs.cost.not_here"),
+        _ => None,
+    };
+    if button(ui, a, "erp_revs.show", "erp_revs.cost.show_tip", why) || out.activated && why.is_none() {
+        acts.push(Act::ShowKeys(picked.unwrap_or_default()));
+    } else if let Some(k) = out.double_clicked.map(keys).filter(|k| here(k)) {
+        acts.push(Act::ShowKeys(k));
+    }
+    if why == Some("erp_revs.cost.not_here") {
+        note(ui, a, &c.t("erp_revs.cost.not_here"));
     }
 }
 
@@ -278,7 +411,7 @@ fn steps(ui: &mut Ui, a: &EditorApp, s: &mut State, n: usize, acts: &mut Vec<Act
     }
 }
 
-fn run(a: &mut EditorApp, s: &mut State, act: Act) {
+pub(super) fn run(a: &mut EditorApp, s: &mut State, act: Act) {
     match act {
         Act::Ask(of) => super::ask_erp(a, s, of),
         Act::Pick(i) => s.pick = Some(i),
@@ -292,6 +425,8 @@ fn run(a: &mut EditorApp, s: &mut State, act: Act) {
             super::retint(a, s);
         }
         Act::Tint => super::retint(a, s),
+        Act::CostPick(i) => s.cost_pick = Some(i),
+        Act::ShowKeys(keys) => super::show(a, s, &keys),
         Act::Show => {
             if let Some(l) = s.picked() {
                 super::show(a, s, &[l.key]);
@@ -308,6 +443,10 @@ pub(super) fn section(ui: &mut Ui, a: &mut EditorApp) {
         if kit::heading_keyed(ui, "erp.page.revisions", &title, None) {
             let mut acts = vec![];
             s.refresh();
+            // the estimate lines name elements by key
+            if s.revision().is_some_and(|r| r.cost.is_some()) {
+                s.present(&a.ed);
+            }
             head(ui, a, &s, &mut acts);
             if !s.revisions.is_empty() {
                 ui.add_space(space::SM);

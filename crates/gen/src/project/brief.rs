@@ -162,6 +162,26 @@ fn balcony_need(asked: Balconies, s: &ProjectSpec, p: &GProject) -> Need {
     )
 }
 
+/// Fixtures of a family on the ground storey of the built model.
+fn ground_count(p: &GProject, family: &str) -> usize {
+    p.storeys.first().map_or(0, |g| g.layout.fixtures.iter().filter(|f| f.family == family).count())
+}
+
+/// Some storey of the built model stands turned against the ground storey: the outer walls
+/// meet the axes at another angle (mod 90 deg).
+pub fn plates_turned(p: &GProject) -> bool {
+    let turn = |st: &super::PStorey| {
+        st.layout.walls.iter().find(|w| w.role == crate::WallRole::Exterior).map(|w| {
+            (w.b.1 - w.a.1).atan2(w.b.0 - w.a.0).to_degrees().rem_euclid(90.0)
+        })
+    };
+    let Some(t0) = p.storeys.first().and_then(turn) else { return false };
+    p.storeys.iter().skip(1).filter_map(turn).any(|t| {
+        let d = (t - t0).rem_euclid(90.0);
+        d.min(90.0 - d) > 0.5
+    })
+}
+
 fn judge(f: &str, s: &ProjectSpec, p: &GProject) -> Need {
     let d = &s.design;
     let roof = |k: RoofKind, name: &str| {
@@ -274,7 +294,38 @@ fn judge(f: &str, s: &ProjectSpec, p: &GProject) -> Need {
         f if asks_shell(f) && (s.plate.is_some() || s.design.massing == Massing::Bar) => {
             Need::Missing(json!({"design": {"shell": true}}))
         }
-        "freeform" | "twisting" => Need::Unsupported(
+        "twist" | "twisted" | "twisting" | "twisted_tower" | "rotating" if plates_turned(p) => Need::Met,
+        "twist" | "twisted" | "twisting" | "twisted_tower" | "rotating"
+            if s.plate.as_ref().is_some_and(|pl| pl.twist != 0.0) =>
+        {
+            Need::Unsupported("the twist is set, but no floor turns visibly: a round plate looks the same turned; use footprint.shape rectangle or square")
+        }
+        "twist" | "twisted" | "twisting" | "twisted_tower" | "rotating" if s.floors < 2 => {
+            Need::Missing(json!({"floors": 3, "design": {"twist": 2.5}}))
+        }
+        "twist" | "twisted" | "twisting" | "twisted_tower" | "rotating" if s.plate.is_some() => {
+            Need::Missing(json!({"design": {"twist": 2.5}}))
+        }
+        "twist" | "twisted" | "twisting" | "twisted_tower" | "rotating" => {
+            Need::Missing(json!({"footprint": {"shape": "rectangle"}, "design": {"twist": 2.5}}))
+        }
+        "canopy" | "entrance_canopy" if ground_count(p, "Entrance Canopy") > 0 => Need::Met,
+        "canopy" | "entrance_canopy" if d.canopy => {
+            Need::Unsupported("no entrance door on an outer wall of the ground floor to hang a canopy over")
+        }
+        "canopy" | "entrance_canopy" => Need::Missing(json!({"design": {"canopy": true}})),
+        "paving" | "paved_plaza" | "plaza" if ground_count(p, "Paving Slab") > 0 => Need::Met,
+        "paving" | "paved_plaza" | "plaza" => Need::Missing(json!({"design": {"paving": 3.0}})),
+        "trees" | "tree" | "planting" | "landscaping" if ground_count(p, "Tree") > 0 => Need::Met,
+        "trees" | "tree" | "planting" | "landscaping" => Need::Missing(json!({"design": {"trees": 6}})),
+        "central_core" | "core" | "service_core"
+            if p.storeys.iter().any(|st| st.rooms.iter().any(|r| r.kind == super::RoomKind::Lift)) =>
+        {
+            Need::Met
+        }
+        "central_core" | "core" | "service_core" if s.floors > 1 => Need::Missing(json!({"lift": true})),
+        "central_core" | "core" | "service_core" => Need::Missing(json!({"floors": 2, "lift": true})),
+        "freeform" => Need::Unsupported(
             "straight walls only: a curved shell comes from create_geometry or run_script \
              (help curved_facade), or name the approximation",
         ),
@@ -352,6 +403,16 @@ pub fn rooms_by_kind(p: &GProject) -> BTreeMap<&'static str, usize> {
     out
 }
 
+/// Net area of every room of the project, m2: all levels (basements included), and the part
+/// above ground. Walls stand outside these areas, so the sum is another base than the gross
+/// floor area of the plates.
+pub fn net_room_area(p: &GProject) -> (f64, f64) {
+    let sum = |s: &super::PStorey| s.layout.rooms.iter().map(|r| super::nav::area(&r.polygon)).sum::<f64>();
+    let up: f64 = p.storeys.iter().map(sum).sum();
+    let down: f64 = p.basements.iter().map(sum).sum();
+    (up + down, up)
+}
+
 /// The data centre fit-out's feature a brief word asks for.
 fn dc_feature(f: &str) -> Option<&'static str> {
     Some(match f {
@@ -370,6 +431,19 @@ fn dc_feature(f: &str) -> Option<&'static str> {
 }
 
 const DC_ROOMS: &str = "made by the data centre fit-out once a room is a data hall: tag rooms data_hall,     ups_room, battery_room, cooling_plant (or name them so) and set the dc.* rules";
+
+/// The two area bases of a project, each named: they differ by design and must not be added
+/// or subtracted from one another.
+fn areas_json(p: &GProject, gfa: f64) -> J {
+    let (net, above) = net_room_area(p);
+    let r = |x: f64| (x * 10.0).round() / 10.0;
+    json!({
+        "gross_floor_area_m2": gfa,
+        "net_room_area_m2": r(net),
+        "net_room_area_above_ground_m2": r(above),
+        "note": "gross_floor_area = floor plates above ground, walls inside the area; net_room_area = sum of the room floors on every level incl. basements, walls outside it. Two bases: net rooms can exceed the gross plates when basements are built; quote each with its name",
+    })
+}
 
 pub fn check(s: &ProjectSpec, p: &GProject) -> BriefCheck {
     let (mut met, mut approx, mut missing, mut conflict, mut unsupported) =
@@ -447,6 +521,7 @@ pub fn check(s: &ProjectSpec, p: &GProject) -> BriefCheck {
         "typology": {"asked": s.typology_name(), "built_as": s.typology.name()},
         "storeys": {"asked": s.floors, "built": p.storeys.len()},
         "gross_floor_area_m2": gfa,
+        "areas": areas_json(p, gfa),
         "rooms_by_kind": rooms_by_kind(p),
         "features": {"met": met, "approximated": approx, "missing": missing,
                      "conflict": conflict, "not_built": unsupported},

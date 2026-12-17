@@ -1233,7 +1233,12 @@ impl Conversation {
                 ev(ConvoEvent::ToolStart {
                     name: label.to_string(),
                 });
-                let stopped = repeats.get(&c.name).filter(|r| r.1 >= REPEAT_STOP).map(|r| r.1);
+                // a call with other arguments is another attempt: a wrong name, once fixed, runs
+                let arg_sig = args.as_ref().map(J::to_string).unwrap_or_else(|e| e.clone());
+                let stopped = repeats
+                    .get(&c.name)
+                    .filter(|r| r.1 >= REPEAT_STOP && r.0.split('\u{0}').next() == Some(arg_sig.as_str()))
+                    .map(|r| r.1);
                 if stopped.is_some() {
                     stopped_calls += 1;
                 }
@@ -1277,7 +1282,7 @@ impl Conversation {
                 let note = match (stopped, outcome.is_error) {
                     (Some(_), _) => None,
                     (None, true) => {
-                        let sig = refusal_sig(&outcome.text);
+                        let sig = format!("{arg_sig}\u{0}{}", refusal_sig(&outcome.text));
                         let r = repeats.entry(c.name.clone()).or_default();
                         if r.0 == sig {
                             r.1 += 1;
@@ -1595,6 +1600,8 @@ impl Conversation {
         if catalog::find(name).is_none() || !toolset::tool_on(name) {
             return self.unknown_tool(name, mode);
         }
+        // the direct callers (MCP, command line) keep the strict refusal of unknown fields
+        let args = registry::no_field_args(name, &args).unwrap_or(args);
         registry::call(host, name, &args, &cx, self.profile.images)
     }
 
@@ -2073,6 +2080,19 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_without_fields_ignores_extra_fields() {
+        let p = ScriptedProvider::new(vec![
+            vec![tool("get_context", json!({"params": {}, "input": "x"}))],
+            vec![text("ok")],
+        ]);
+        let mut c = conv(&p, Limits::default());
+        let mut host = Host::default();
+        assert_eq!(turn(&mut c, Mode::Propose, &mut host).0, Ok(TurnEnd::Answered));
+        assert_eq!(host.calls.len(), 1, "the call ran");
+        assert!(!results(c.messages())[0].2, "{}", results(c.messages())[0].1);
+    }
+
+    #[test]
     fn unknown_tool_is_an_error_result() {
         let p = ScriptedProvider::new(vec![vec![tool("execute_sql", json!({}))], vec![text("ok")]]);
         let mut c = conv(&p, Limits::default());
@@ -2464,6 +2484,22 @@ mod tests {
             "no provider round trip after the repeats are stopped"
         );
         assert_every_call_answered(c.messages());
+    }
+
+    #[test]
+    fn refusals_of_different_arguments_never_block_the_tool() {
+        let p = ScriptedProvider::new(
+            (0..6)
+                .map(|i| vec![tool("clash", json!({"a": {"cats": [format!("bad{i}")]}, "b": {"cats": ["wall"]}, "tolerance": 0}))])
+                .chain([vec![text("done")]])
+                .collect(),
+        );
+        let mut c = conv(&p, Limits::default());
+        let mut host = Refuser::default();
+        let end = c.run_turn("go".to_string(), String::new(), Mode::ReadOnly, &mut host, &mut |_| {});
+        assert!(matches!(end, Ok(TurnEnd::Answered)), "{end:?}");
+        assert_eq!(host.calls, 6, "each changed call runs");
+        assert!(results(c.messages()).iter().all(|r| !r.1.starts_with("[not run:")));
     }
 
     #[test]

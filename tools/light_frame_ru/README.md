@@ -90,9 +90,11 @@ Select the beam by its exact IFC name or GlobalId. Supply a panel-only IFC (up t
 reads tessellated geometry in world coordinates and checks the six exterior faces.
 It supports rectangular members aligned to project X/Y, with one full-width
 rectangular geometric seat at each end. It stops for missing, ambiguous, partial,
-penetrating or intermediate seats in this supported geometry; the tolerance is
-0.05 mm for coordinate comparisons only. The opening is measured between the inner
-faces of the seats; left and right are defined by increasing longitudinal coordinate.
+penetrating or intermediate seats in this supported geometry. An underside contact
+from another represented physical element also blocks screening instead of counting
+as a seat. The tolerance is 0.05 mm for coordinate comparisons only. The opening is
+measured between the inner faces of the seats; left and right are defined by
+increasing longitudinal coordinate.
 Each report includes the detected elements and the source IFC fingerprint.
 
 Without a loads file the command still reports the extracted geometry, but returns
@@ -117,12 +119,12 @@ derive project reactions from trial loads, check splitting, extrapolate load
 combinations or approve a connection. A project case tied to IFC must supply the
 exact `model_ifc_sha256` from the geometry report. The member ID must match.
 
-A `trial` remains `TRIAL_ONLY` even if both contacts are below the supplied
-values. Missing bearing cases block the comparison. With `project_uls` the
-output flags numerical exceedance (exit 3); otherwise it reports only that
-there is no exceedance in the supplied cases. This is not a compliance
-decision, including when all provided cases come from a project model. The
-existing beam analysis retains its original status and fail-closed behavior.
+A `trial` remains `TRIAL_ONLY` and reports the numerical comparison of the
+supplied pressures and resistances. Missing bearing cases block the comparison.
+`project_uls` is blocked (exit 2) until the tool can bind the case and reactions
+to verified analysis results for the same model revision. An IFC fingerprint
+identifies the geometry, not the calculation. The beam screening status is
+independent of this bearing check.
 
 ## Panel transfer and integrated verification
 
@@ -142,12 +144,14 @@ openings are not supported. Use a documented local origin for export; verify the
 native output rather than assuming it preserved coordinates. No project fixtures
 are needed for the unit tests or published with this tool.
 
-For the same case ID, the bearing comparison uses the beam's calculated reaction.
-A difference greater than 0.001 kN on either end blocks the comparison (exit 2);
-the external value cannot replace the calculation. A beam screening case also
-cannot be relabelled as project ULS. An unrelated project case with its own
-calculation provenance and the required model fingerprint is still accepted as
-separately supplied, not independently authenticated. The IFC check blocks on a
+Both inputs use the same case-sensitive ID rule: start with a letter or digit;
+use letters, digits or `._:-` in Unicode NFKC form. Spaces and invisible/control
+characters are rejected rather than stripped. For the same case ID, the bearing
+comparison uses the beam's calculated reaction. A difference greater than 0.001 kN
+on either end blocks the comparison (exit 2); the external value cannot replace the
+calculation. A different ID or a source label is not evidence that a case came from
+the project analysis. Separately supplied reactions are permitted only as trials.
+The IFC check blocks on a
 possible whole-lintel interference with any represented physical element in the
 panel export, not just the seats. This is a conservative box check, not a clash
 analysis of the entire building; complex bounding boxes may require manual

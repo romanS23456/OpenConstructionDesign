@@ -1109,6 +1109,35 @@ mod tests {
     }
 
     #[test]
+    fn headless_reveal_keys_every_level_and_hides_pipes() {
+        use ddc_geom::mep::{Domain, Section, Shape, SystemKind};
+        let mut ed = Editor::new_in_memory().unwrap();
+        let lv = ed.level;
+        let up = ed.model.add_level("L2", 3.0).unwrap();
+        ed.reload().unwrap();
+        let a = column(&mut ed, lv, (0.0, 0.0));
+        let b = column(&mut ed, up, (5.0, 0.0));
+        let air = ed.model.add_mep_system("Supply", SystemKind::SupplyAir).unwrap();
+        let water = ed.model.add_mep_system("Cold", SystemKind::ColdWater).unwrap();
+        let run = |ed: &mut Editor, d: Domain, y: f64| {
+            let sys = if d == Domain::Pipe { water } else { air };
+            let sec = Section::new(d, Shape::Round { d: 0.1 });
+            ed.model.add_mep_run(&ddc_model::RunSpec::new(sys, up, sec, vec![(0., y, 5.), (4., y, 5.)])).unwrap()
+        };
+        let pipe = run(&mut ed, Domain::Pipe, 1.0);
+        let duct = run(&mut ed, Domain::Duct, 2.0);
+        ed.reload().unwrap();
+        let has = |keys: &[Option<ddc_model::ElKey>], t: &str, id: i64| keys.iter().any(|k| *k == Some((t.to_string(), id)));
+        let (_, keys) = crate::reveal::keyed_scene(&mut ed, &[]);
+        assert!(has(&keys, "col", a) && has(&keys, "col", b), "{keys:?}");
+        assert!(has(&keys, "mep_run", pipe) && has(&keys, "mep_run", duct), "{keys:?}");
+        let hide = crate::reveal::hide_cat_arg(&["--hide-cat".to_string(), "pipe".to_string()]).unwrap();
+        let (_, keys) = crate::reveal::keyed_scene(&mut ed, &hide);
+        assert!(!has(&keys, "mep_run", pipe) && has(&keys, "mep_run", duct), "{keys:?}");
+        assert!(crate::reveal::hide_cat_arg(&["--hide-cat".to_string()]).is_err());
+    }
+
+    #[test]
     fn compose_is_incremental_and_keeps_arcs() {
         let mut ed = Editor::new_in_memory().unwrap();
         let lv = ed.level;

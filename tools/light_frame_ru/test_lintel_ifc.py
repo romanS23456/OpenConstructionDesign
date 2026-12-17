@@ -72,7 +72,7 @@ class LintelIfcGeometryTest(unittest.TestCase):
         with self.assertRaises(ModelGeometryError):
             derive_geometry(m, "H01")
 
-    def test_cli_reads_an_ifc_in_metres_or_millimetres(self):
+    def _run_ifc_cli(self, elements, *, prefix=None, with_loads=False):
         try:
             import ifcopenshell
         except ImportError:
@@ -83,38 +83,75 @@ class LintelIfcGeometryTest(unittest.TestCase):
         import sys
         import tempfile
 
-        for prefix, coefficient in ((None, 0.001), ("MILLI", 1.0)):
-            with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as td:
-                f = ifcopenshell.file(schema="IFC4")
-                unit = f.createIfcSIUnit(UnitType="LENGTHUNIT", Prefix=prefix, Name="METRE")
-                origin = f.createIfcCartesianPoint((0., 0., 0.))
-                context = f.createIfcGeometricRepresentationContext(
-                    ContextType="Model", CoordinateSpaceDimension=3, Precision=1e-8,
-                    WorldCoordinateSystem=f.createIfcAxis2Placement3D(origin))
-                f.createIfcProject(GlobalId=ifcopenshell.guid.new(), Name="Synthetic example",
-                                   RepresentationContexts=[context],
-                                   UnitsInContext=f.createIfcUnitAssignment([unit]))
-                for m in example():
-                    coords = f.createIfcCartesianPointList3D(
-                        [[float(x*coefficient) for x in p] for p in m.vertices])
-                    geometry = f.createIfcTriangulatedFaceSet(
-                        Coordinates=coords, Closed=True, CoordIndex=[[i+1 for i in t] for t in m.triangles])
-                    shape = f.createIfcShapeRepresentation(context, "Body", "Tessellation", [geometry])
-                    f.createIfcBuildingElementProxy(GlobalId=ifcopenshell.guid.new(),
-                                                    Name=m.name,
-                                                    Representation=f.createIfcProductDefinitionShape(
-                                                        Representations=[shape]))
-                model = Path(td)/"test.ifc"
-                f.write(str(model))
-                cli = Path(__file__).with_name("lintel_check.py")
-                p = subprocess.run([sys.executable, str(cli), "--ifc", str(model), "--member", "H01"],
-                                   capture_output=True, encoding="utf-8", check=False)
-                self.assertEqual(p.returncode, 2, p.stderr)
-                result = json.loads(p.stdout)
+        coefficient = 1.0 if prefix == "MILLI" else 0.001
+        with tempfile.TemporaryDirectory() as td:
+            f = ifcopenshell.file(schema="IFC4")
+            unit = f.createIfcSIUnit(UnitType="LENGTHUNIT", Prefix=prefix, Name="METRE")
+            origin = f.createIfcCartesianPoint((0., 0., 0.))
+            context = f.createIfcGeometricRepresentationContext(
+                ContextType="Model", CoordinateSpaceDimension=3, Precision=1e-8,
+                WorldCoordinateSystem=f.createIfcAxis2Placement3D(origin))
+            f.createIfcProject(GlobalId=ifcopenshell.guid.new(), Name="Synthetic example",
+                               RepresentationContexts=[context],
+                               UnitsInContext=f.createIfcUnitAssignment([unit]))
+            for entity, m in elements:
+                coords = f.createIfcCartesianPointList3D(
+                    [[float(x*coefficient) for x in p] for p in m.vertices])
+                geometry = f.createIfcTriangulatedFaceSet(
+                    Coordinates=coords, Closed=True, CoordIndex=[[i+1 for i in t] for t in m.triangles])
+                shape = f.createIfcShapeRepresentation(context, "Body", "Tessellation", [geometry])
+                f.create_entity(entity, GlobalId=ifcopenshell.guid.new(), Name=m.name,
+                                Representation=f.createIfcProductDefinitionShape(Representations=[shape]))
+            model = Path(td)/"test.ifc"
+            f.write(str(model))
+            cli = Path(__file__).with_name("lintel_check.py")
+            args = [sys.executable, str(cli), "--ifc", str(model), "--member", "H01"]
+            if with_loads:
+                source = json.loads(cli.with_name("lintel_example.json").read_text(encoding="utf-8"))
+                loads_path = Path(td)/"loads.json"
+                loads_path.write_text(json.dumps({key: source[key] for key in
+                                                 ("elastic_modulus_mpa", "load_cases")}),
+                                      encoding="utf-8")
+                args += ["--loads", str(loads_path)]
+            process = subprocess.run(args, capture_output=True, encoding="utf-8", check=False)
+            self.assertTrue(process.stdout, process.stderr)
+            return process.returncode, json.loads(process.stdout)
+
+    def test_cli_reads_an_ifc_in_metres_or_millimetres(self):
+        elements = [("IfcBuildingElementProxy", m) for m in example()]
+        for prefix in (None, "MILLI"):
+            with self.subTest(prefix=prefix):
+                code, result = self._run_ifc_cli(elements, prefix=prefix)
+                self.assertEqual(code, 2, result)
                 self.assertEqual(result["status"], "BLOCKED_MISSING_LOADS", result)
                 self.assertEqual(result["geometry"]["support_axis_span_mm"], 945)
                 self.assertEqual(result["geometry_evidence"]["right_support"]["name"], "R")
                 self.assertFalse(result["construction_ready"])
+
+    def test_cli_blocks_unknown_ifc_element_touching_the_lintel_underside(self):
+        elements = [("IfcBuildingElementProxy", m) for m in example()]
+        elements.append(("IfcWall", box("LOWER-WALL", (650, 25, 0), (850, 125, 2300))))
+        code, result = self._run_ifc_cli(elements, with_loads=True)
+        self.assertEqual(result["status"], "BLOCKED_MODEL_GEOMETRY", result)
+        self.assertEqual(code, 2)
+        self.assertIn("LOWER-WALL", result["reason"])
+        self.assertIn("lintel underside", result["reason"])
+        self.assertEqual(result["cases"], [])
+        self.assertFalse(result["construction_ready"])
+
+    def test_cli_allows_non_support_ifc_neighbors_without_underside_contact(self):
+        elements = [("IfcBuildingElementProxy", m) for m in example()]
+        elements += [
+            ("IfcWall", box("SIDE-WALL", (300, 150, 0), (550, 185, 2450))),
+            ("IfcWall", box("UPPER-WALL", (300, 10, 2450), (550, 90, 2750))),
+            ("IfcWall", box("LOWER-GAP", (650, 25, 0), (850, 125, 2299))),
+        ]
+        code, result = self._run_ifc_cli(elements, with_loads=True)
+        self.assertEqual(result["status"], "SCREENING_ONLY", result)
+        self.assertEqual(code, 0)
+        self.assertEqual(result["geometry_evidence"]["left_support"]["name"], "L")
+        self.assertEqual(result["geometry_evidence"]["right_support"]["name"], "R")
+        self.assertFalse(result["construction_ready"])
 
 
 if __name__ == "__main__":

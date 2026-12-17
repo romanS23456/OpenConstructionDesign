@@ -214,6 +214,7 @@ fn get_context(c: &mut Core, _a: &J, _cx: &CallCx<'_>) -> Result<Done, String> {
         "walls": t.walls, "doors": t.doors, "windows": t.windows, "slabs": t.slabs, "rooms": t.rooms, "curtains": t.curtains,
         "solids": count("solid"), "masses": count("mass"),
         "wall_volume": fmt::num(t.wall_volume), "slab_area": fmt::num(t.slab_area), "room_area": fmt::num(t.room_area),
+        "area_bases": "room_area = net sum of the room floors, walls outside; slab_area = gross slab plan area, walls inside; two bases, never subtract one from the other",
     }));
     // applied generated projects with the spec revise_project patches
     let projects: Vec<J> = super::project_plan::stored(&c.ed.model)
@@ -332,7 +333,7 @@ pub(super) fn category_fields(cat: &str) -> Option<J> {
         "beam" => json!({"create": ["a [x,y,z]", "b [x,y,z]", "type member_type ref or name", level], "edit": ["parameters, type (name or id), own fields: level, top_level (level the end b hangs from, or none; z_end is then measured from it), a, b, z_start, z_end, rotation in degrees, start_ext, end_ext, yjust side_a|center|side_b, zjust bottom|center|top, bulge, join_start, join_end"]}),
         "comp" => json!({"create": ["type comp_type ref or name (list_types shows both; a name two families share needs the ref)", "at [x,y,z]", "rotation in degrees, counter-clockwise", "host wall/floor/ceiling ref", level], "edit": ["parameters (project and family parameters by name: elem_describe comp:ID lists them, a bare number in a length is in the tool units), replace_type, own fields: level, at, rotation in degrees, mirror"]}),
         "ceiling" => json!({"create": ["outer", "holes", "height above the level", "type slab_type ref or name", level], "edit": ["parameters, type (name or id), own fields: level, outer, holes, height"]}),
-        "roof" => json!({"create": ["ring [[x,y],...]", "slope degrees for all edges, none for flat", "overhang", "offset", "type slab_type ref or name", "vault {a, b, profile [[u,z],...], depth, arcs}: a profile extruded along a->b; barrel: profile [[0,0],[span,0]], arcs [-2*rise/span]", level], "edit": ["parameters, type (name or id), own fields: slope in degrees, slopes per edge, ring, overhang, offset, fascia, level", "form gable, hip, shed, mansard or gambrel: the roof form tools' slopes (30 deg; mansard 70 and 25 deg, gambrel 60 and 25 deg), then slope or slopes in degrees change them", "walls: wall <id>, ... whose tops follow the roof underside in one step, or none", "edges [[fascia or gutter, profile, height shift m, rakes yes or no, shift out m, shift up m], [soffit, drop m, thickness m], [skylight, x, y, width m, length m, curb m],...] sets the whole list, one left out is deleted"]}),
+        "roof" => json!({"create": ["ring [[x,y],...]", "slope degrees for all edges, none for flat", "overhang", "offset", "type slab_type ref or name", "vault {a, b, profile [[u,z],...], depth, arcs}: a profile extruded along a->b; barrel: profile [[0,0],[span,0]], arcs [-2*rise/span]", level], "edit": ["parameters, type (name or id), own fields: slope in degrees, slopes per edge, ring, overhang, offset, fascia, level", "form gable, hip, shed, mansard or gambrel: the roof form tools' slopes (30 deg; mansard 70 and 25 deg, gambrel 60 and 25 deg), numbers may follow (hip 35; mansard 70 25 1.5: slope, upper slope, break height m), then slope or slopes in degrees change them", "walls: wall <id>, ... whose tops follow the roof underside in one step, or none", "edges [[fascia or gutter, profile, height shift m, rakes yes or no, shift out m, shift up m], [soffit, drop m, thickness m], [skylight, x, y, width m, length m, curb m],...] sets the whole list, one left out is deleted"]}),
         "stair" => json!({"create": ["origin [x,y]", "angle in deg", "shape straight|l|u|spiral (l, u: left, first; u: gap; spiral: radius and core in m, turn in deg)", level, "top_level"], "edit": ["parameters, own fields: material, level, top_level, origin, angle in deg, base_offset, top_offset, width, thickness, landing, max_riser, tread, stringer_w, stringer_h, stair_shape straight|l|u, stair_turn left|right (l and u only)"]}),
         "mep" => json!({"create": ["system mep_system ref", "points [[x,y,z],...] absolute", "domain pipe|duct|tray|conduit (default pipe)", "pipe: dn, material", "duct/tray: width and height, or diameter for a round duct", "conduit: diameter", level], "edit": ["parameters, own fields: slope in percent, angle in deg of the end heading, elevation of the start, length, points, dn, material (none|steel|copper|pvc|pp), system id, width, height, link_start and link_end (run <id> the end meets, nearest, or open), insulation (a round section: width and height are its diameter)"], "system": "mep_system: make one with create_elements cat mep_system; elem_describe mep_system:ID reads flow, speed and findings; describe_category mep_system tells more", "prefer": "route_mep, supply_fixtures and power_devices route whole networks: state the intent, never hand-place points"}),
         "curtain" => json!({"create": ["a [x,y]", "b [x,y]", "height", "name", "spacing [u,v]", "mullion [w,d]", level], "edit": ["level", "name", "offset", "base_offset", "height", "grid_u", "grid_v (spacing of the grid lines)", "mullion_w", "mullion_d", "border_w", "border_d", "panels [[u,v,kind],...] cells counted from 0, kind glazed|solid|door|window|empty", "mullions [[u|v,line,segment or null,section],...] one line or segment, section [w,d] or a diameter or none or default (back to the wall's own)"]}),
@@ -1137,6 +1138,15 @@ struct Sum {
     length: f64,
     /// Layer volume times the density of its material (layers without a density add nothing).
     kg: f64,
+    /// Volume of the concrete layers only: screed, insulation and finishes of the same type are
+    /// not in it.
+    concrete: f64,
+}
+
+/// A layer material that is poured or cast concrete (blocks of aerated concrete are masonry).
+fn is_concrete(material: &str) -> bool {
+    let m = material.to_lowercase();
+    (m.contains("concrete") || m.contains("beton") || m.contains("hormig")) && !m.contains("aerated") && !m.contains("autoclaved")
 }
 
 fn quantities(c: &mut Core, a: &J, _cx: &CallCx<'_>) -> Result<Done, String> {
@@ -1174,14 +1184,16 @@ fn quantities(c: &mut Core, a: &J, _cx: &CallCx<'_>) -> Result<Done, String> {
         q.volume * d
     };
     let kgs: Vec<f64> = mats.iter().map(&mut kg_of).collect();
+    let cons: Vec<f64> = mats.iter().map(|q| if is_concrete(&q.material) { q.volume } else { 0.0 }).collect();
     let mut groups: BTreeMap<String, Sum> = BTreeMap::new();
     let mut measured: std::collections::HashSet<(&'static str, i64)> =
         std::collections::HashSet::new();
     if group_by == "material" {
-        for (q, kg) in mats.iter().zip(&kgs) {
+        for ((q, kg), con) in mats.iter().zip(&kgs).zip(&cons) {
             let g = groups.entry(q.material.clone()).or_default();
             g.volume += q.volume;
             g.kg += kg;
+            g.concrete += con;
             g.area += q.area;
             if measured.insert((q.table, q.id)) {
                 g.count += 1;
@@ -1191,19 +1203,40 @@ fn quantities(c: &mut Core, a: &J, _cx: &CallCx<'_>) -> Result<Done, String> {
         let levels = level_lookup(c);
         let mut by_el: HashMap<(&'static str, i64), (f64, f64)> = HashMap::new();
         let mut kg_el: HashMap<(&'static str, i64), f64> = HashMap::new();
-        for (q, kg) in mats.iter().zip(&kgs) {
+        let mut con_el: HashMap<(&'static str, i64), f64> = HashMap::new();
+        for ((q, kg), con) in mats.iter().zip(&kgs).zip(&cons) {
             *kg_el.entry((q.table, q.id)).or_default() += kg;
+            *con_el.entry((q.table, q.id)).or_default() += con;
             let e = by_el.entry((q.table, q.id)).or_default();
             e.0 += q.volume;
             // every layer of an element reports the same face or plan area: take it once
             e.1 = e.1.max(q.area);
         }
+        // the use of a room is its `RoomKind` property; other elements keep their category
+        let uses: HashMap<i64, String> = if group_by == "use" {
+            c.ed.model
+                .sql()
+                .prepare("SELECT ref, value FROM prop WHERE kind='room' AND key=?1")
+                .and_then(|mut st| {
+                    st.query_map([super::gen_import::ROOM_KIND], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
+                        .collect::<Result<Vec<_>, _>>()
+                })
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(id, k)| (id, k.trim().to_lowercase()))
+                .collect()
+        } else {
+            HashMap::new()
+        };
         let all = rows::listed(&c.ed);
         for r in all
             .iter()
             .filter(|r| wanted.contains(&(rows::key_of(r).table(), r.id())))
         {
             let name = match group_by {
+                "use" if rows::key_of(r).table() == "room" => {
+                    uses.get(&r.id()).filter(|k| !k.is_empty()).cloned().unwrap_or_else(|| "unset".to_string())
+                }
                 "level" => levels
                     .get(&r.level)
                     .cloned()
@@ -1227,6 +1260,7 @@ fn quantities(c: &mut Core, a: &J, _cx: &CallCx<'_>) -> Result<Done, String> {
                 g.volume += q.0;
                 g.area += q.1;
                 g.kg += kg_el.get(&(rows::key_of(r).table(), r.id())).copied().unwrap_or(0.0);
+                g.concrete += con_el.get(&(rows::key_of(r).table(), r.id())).copied().unwrap_or(0.0);
                 measured.insert((rows::key_of(r).table(), r.id()));
             }
         }
@@ -1247,6 +1281,10 @@ fn quantities(c: &mut Core, a: &J, _cx: &CallCx<'_>) -> Result<Done, String> {
             }
             if s.kg > 0.0 {
                 j["weight_kg"] = fmt::num(s.kg.round());
+            }
+            // net of screed, insulation and finishes: what the concrete order is measured by
+            if s.concrete > 0.0 {
+                j["concrete_volume"] = fmt::num(s.concrete);
             }
             j
         })
@@ -1622,7 +1660,7 @@ fn run_checks(c: &mut Core, a: &J, cx: &CallCx<'_>) -> Result<Done, String> {
     let defs = c.ed.model.project_rules().map_err(|e| e.to_string())?;
     let company: Vec<String> = defs.iter().map(|r| r.id.clone()).collect();
     found.sort_by_key(|f| f.severity);
-    let total = found.len();
+    let total = true_total(&found);
     let summary = checks_summary(&scope, &ran, &found);
     let cat = ddc_ui::Catalog::new(ddc_ui::Lang::En);
     found.truncate(MAX_FINDINGS);
@@ -1653,6 +1691,9 @@ fn run_checks(c: &mut Core, a: &J, cx: &CallCx<'_>) -> Result<Done, String> {
     let mut o = out(c);
     o.put("summary", &json!(summary));
     o.put("total", &json!(total));
+    if total > list.len() {
+        o.put("shown", &json!(format!("showing {} of {total}; narrow by rules or scope for the rest", list.len())));
+    }
     o.put("rules_ran", &json!(ran));
     o.put("rules_not_run", &json!(not_run));
     o.put("rules_failed", &json!(failed));
@@ -1669,6 +1710,17 @@ fn run_checks(c: &mut Core, a: &J, cx: &CallCx<'_>) -> Result<Done, String> {
     }
     o.list("findings", &list);
     Ok(o.finish().into())
+}
+
+/// Findings a rule found, counting those its cap left out (an `ai.check.more` line carries them).
+fn true_total(found: &[ddc_model::checks::Finding]) -> usize {
+    found
+        .iter()
+        .map(|f| match f.msg_key {
+            "ai.check.more" => f.args.iter().find(|a| a.0 == "count").and_then(|a| a.1.parse().ok()).unwrap_or(0),
+            _ => 1,
+        })
+        .sum()
 }
 
 const REQ_BASIS: &str = "Information requirements only: passing means the listed values are \
@@ -1830,12 +1882,32 @@ fn requirements_report(c: &mut Core, a: &J, _cx: &CallCx<'_>) -> Result<Done, St
     Ok(o.finish().into())
 }
 
+/// The words models use for clash groups: the create names (`floor`, `cable_tray`), plurals,
+/// and `mep` for every run category.
+fn clash_cats(words: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for w in words {
+        let w = w.trim().to_ascii_lowercase();
+        let one = match w.as_str() {
+            "mep" | "mep_run" | "mep_runs" | "runs" => vec!["duct", "pipe", "tray", "conduit"],
+            "floor" | "floors" | "slabs" => vec!["slab"],
+            "cable_tray" | "cable_trays" | "trays" => vec!["tray"],
+            "columns" | "col" => vec!["column"],
+            "ducts" | "pipes" | "conduits" | "walls" | "beams" => vec![w.trim_end_matches('s')],
+            _ => vec![w.as_str()],
+        };
+        for c in one {
+            if !out.iter().any(|x| x == c) {
+                out.push(c.to_string());
+            }
+        }
+    }
+    out
+}
+
 fn clash_side(a: &J) -> Result<ClashSide, String> {
     // the model category of floors is slab; stairs have no solid body for the clash search yet
-    let cats: Vec<String> = str_list(&a["cats"])
-        .into_iter()
-        .map(|c| if c == "floor" { "slab".to_string() } else { c })
-        .collect();
+    let cats = clash_cats(str_list(&a["cats"]));
     if cats.iter().any(|x| x == "stair") {
         return Err(format!(
             "clash does not test stairs (no solid body yet); use {}, floor",
@@ -1888,12 +1960,22 @@ fn clash(c: &mut Core, a: &J, cx: &CallCx<'_>) -> Result<Done, String> {
     let list: Vec<J> = hits
         .iter()
         .take(MAX_FINDINGS)
-        .map(|h| json!({"a": el_text(&h.a), "b": el_text(&h.b), "volume": fmt::num(h.volume), "level": h.level, "at": [fmt::num((h.lo[0] + h.hi[0]) / 2.0), fmt::num((h.lo[1] + h.hi[1]) / 2.0), fmt::num((h.lo[2] + h.hi[2]) / 2.0)]}))
+        .map(|h| json!({"a": el_text(&h.a), "b": el_text(&h.b), "volume": fmt::num(h.volume), "depth": fmt::num(clash_side_len(h, f64::min)), "length": fmt::num(clash_side_len(h, f64::max)), "touch": h.volume <= 1e-9, "level": h.level, "at": [fmt::num((h.lo[0] + h.hi[0]) / 2.0), fmt::num((h.lo[1] + h.hi[1]) / 2.0), fmt::num((h.lo[2] + h.hi[2]) / 2.0)]}))
         .collect();
     let mut o = out(c);
     o.put("total", &json!(hits.len()));
+    o.put("units", &json!({"volume": "m3", "depth": "m", "length": "m"}));
+    if hits.len() > list.len() {
+        o.put("shown", &json!(format!("showing {} of {}", list.len(), hits.len())));
+    }
     o.list("hits", &list);
     Ok(o.finish().into())
+}
+
+/// The shortest (penetration depth) or longest side of a clash's overlap box.
+fn clash_side_len(h: &ddc_model::ClashHit, pick: fn(f64, f64) -> f64) -> f64 {
+    let sides = (0..3).map(|i| (h.hi[i] - h.lo[i]).max(0.0));
+    sides.reduce(pick).unwrap_or(0.0)
 }
 
 fn check_layout(c: &mut Core, a: &J, _cx: &CallCx<'_>) -> Result<Done, String> {
@@ -2237,6 +2319,43 @@ mod selection_tests {
             assert!(BIG_SELECTION_HINT.contains(name), "{name}");
             assert!(catalog::find(name).is_some(), "{name}");
         }
+    }
+}
+
+#[cfg(test)]
+mod clash_word_tests {
+    use super::*;
+
+    fn words(w: &[&str]) -> Vec<String> {
+        clash_cats(w.iter().map(|x| x.to_string()).collect())
+    }
+
+    #[test]
+    fn mep_and_the_create_names_reach_the_clash_categories() {
+        assert_eq!(words(&["mep"]), ["duct", "pipe", "tray", "conduit"]);
+        assert_eq!(words(&["cable_tray", "Floors", "walls", "mep", "pipe"]), ["tray", "slab", "wall", "duct", "pipe", "conduit"]);
+        for w in ["mep", "cable_tray", "floor", "ducts", "columns"] {
+            assert!(clash_side(&json!({"cats": [w]})).is_ok(), "{w}");
+        }
+        assert!(clash_side(&json!({"cats": ["furniture"]})).is_err());
+    }
+
+    #[test]
+    fn a_capped_rule_counts_what_it_left_out() {
+        let f = |key: &'static str, args: Vec<(&'static str, String)>| Finding {
+            rule: "clashes",
+            severity: Severity::Error,
+            elements: vec![],
+            at: None,
+            measure: None,
+            msg_key: key,
+            args,
+            fix: Fix::None,
+        };
+        let mut found: Vec<Finding> = (0..500).map(|_| f("ai.check.clash", vec![])).collect();
+        found.push(f("ai.check.more", vec![("count", "1534".to_string())]));
+        assert_eq!(true_total(&found), 2034);
+        assert_eq!(true_total(&found[..3]), 3);
     }
 }
 

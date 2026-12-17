@@ -1,5 +1,11 @@
 # Novedades
 
+## 2.0.4
+- Colisiones: las repetidas se agrupan por sistema y tipo y se corrigen con un clic; los roces son avisos, las penetraciones se miden; las tuberías se desvían entre sí.
+- IA: 12 ediciones más con herramientas manuales, borradores que sobreviven al cierre, una región de imagen o PDF a plena resolución, vistas 3D de todo el edificio, un nombre para cada paso.
+- Biblioteca y ERP: borradores de recetas de coste desde la base de trabajos, exportación como IfcCostItem, cantidades y coste en vivo en la ficha de familia y el efecto de una revisión en el presupuesto del ERP.
+- Alero por borde, cambio de una pieza anidada en una instancia, material de montantes del muro cortina, uso de la sala en tablas; las negativas del generador dan la corrección en números.
+
 ## 2.0.3
 - Iconos nuevos: insignias para + y x, más y cerrar centrados, un clip para adjuntos de IA; cambia la familia de un componente o una puerta.
 - Peso del muro por capas, edición del contorno de la cubierta, cubierta plana con pendiente 0; la ficha de biblioteca muestra nivel de detalle, acabados y familias similares.

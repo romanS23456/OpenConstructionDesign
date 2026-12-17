@@ -46,7 +46,7 @@ pub(super) fn pair(v: &J) -> Option<P2> {
     }
 }
 
-fn point(a: &J, k: &str) -> Result<P2, String> {
+pub(super) fn point(a: &J, k: &str) -> Result<P2, String> {
     pair(&a[k]).ok_or_else(|| bad(k, "needs [x, y] in metres"))
 }
 
@@ -54,7 +54,7 @@ pub(super) fn number(a: &J, k: &str, unit: &str) -> Result<f64, String> {
     finite(&a[k]).ok_or_else(|| bad(k, &format!("needs a number in {unit}")))
 }
 
-fn flag(a: &J, k: &str, default: bool) -> Result<bool, String> {
+pub(super) fn flag(a: &J, k: &str, default: bool) -> Result<bool, String> {
     match &a[k] {
         J::Null => Ok(default),
         v => v.as_bool().ok_or_else(|| bad(k, "needs true or false")),
@@ -102,7 +102,7 @@ fn add(c: &mut Core, a: &J, cx: &CallCx<'_>, act: ModifyAct) -> Result<Done, Str
 }
 
 /// The JSON answer `text` with one more field at its end.
-fn with_field(text: &str, key: &str, value: &str) -> String {
+pub(super) fn with_field(text: &str, key: &str, value: &str) -> String {
     match text.trim_end().strip_suffix('}') {
         Some(head) => format!("{head},\"{key}\":{}}}", J::from(value)),
         None => text.to_string(),
@@ -404,6 +404,12 @@ pub fn edit_circuit(c: &mut Core, a: &J, cx: &CallCx<'_>) -> Result<Done, String
 
 /// `set_value_source`: where a value comes from: link, page, quote, confidence, attachment.
 pub fn set_value_source(c: &mut Core, a: &J, cx: &CallCx<'_>) -> Result<Done, String> {
+    if !a["refs"].is_null() {
+        if a["lock"].as_bool().is_none() {
+            return Err(bad("refs", "goes with lock true or false; a source takes one ref"));
+        }
+        return super::cover_cmds::lock_param(c, a, cx);
+    }
     let r = a["ref"].as_str().map(str::trim).ok_or_else(|| bad("ref", "needs table:id, wall:5"))?;
     let (table, id) = super::qspatial::parse_ref(r).map_err(|e| bad("ref", &e))?;
     let name = name_arg(a, "name")?.ok_or_else(|| bad("name", "needs the value name"))?;

@@ -399,6 +399,7 @@ fn a_pipe_through_a_wall_is_a_clash_with_a_fix() {
     assert!(found[0].elements.contains(&("mep_run".to_string(), pipe)));
     assert!(found[0].elements.contains(&("wall".to_string(), walls[0])));
     assert!(matches!(found[0].fix, Fix::Clash(_)));
+    assert_eq!(found[0].severity, Severity::Error);
     let before = hash(&b.m);
     b.m.apply_check_fix(&found[0].fix).unwrap();
     assert_ne!(hash(&b.m), before);
@@ -911,4 +912,14 @@ fn a_stair_under_an_uncut_floor_is_a_clash() {
     assert!(b.run("clashes").is_empty(), "{:?}", b.run("clashes"));
     b.m.move_elements(&[crate::Target::Stair(stair)], (0.0, 3.5)).unwrap();
     assert_eq!(b.run("clashes").len(), 1);
+}
+
+#[test]
+fn a_clash_that_only_touches_is_not_an_error() {
+    use super::rule_model::clash_grade;
+    let (sev, m, text) = clash_grade(0.0, [0.0, 0.0, 1.0], [0.0, 0.4, 1.0]);
+    assert_ne!(sev, Severity::Error);
+    assert_eq!((m.unit, m.value, text), ("m", 0.4, "ai.check.clash_touch"), "a touch shows its contact length");
+    let (sev, m, text) = clash_grade(6e-5, [0.0, 0.0, 0.99], [0.2, 0.02, 1.01]);
+    assert_eq!((sev, m.unit, text), (Severity::Error, "m3", "ai.check.clash"), "a small pipe through a wall");
 }

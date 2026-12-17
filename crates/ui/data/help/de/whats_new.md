@@ -1,5 +1,11 @@
 # Neuigkeiten
 
+## 2.0.4
+- Kollisionen: Wiederholungen werden nach System und Typ gruppiert und mit einem Klick behoben; Berührungen sind Warnungen, Durchdringungen werden gemessen; Rohre weichen einander aus.
+- KI: 12 weitere Handwerkzeug-Bearbeitungen, Entwürfe überstehen das Beenden, ein Bildausschnitt oder PDF-Bereich in voller Auflösung, 3D-Ansichten des ganzen Gebäudes, ein Name für jeden Schritt.
+- Bibliothek und ERP: Kostenrezept-Entwürfe aus der Leistungsdatenbank, Export als IfcCostItem, Mengen und Kosten live auf der Familienkarte und die Wirkung einer Revision auf die ERP-Kalkulation.
+- Dachüberstand je Kante, Tausch eines verschachtelten Teils an einer Instanz, Pfosten-Material der Vorhangfassade, Raumnutzung in Listen; Ablehnungen des Generators nennen die Korrektur in Zahlen.
+
 ## 2.0.3
 - Neue Symbole: Abzeichen für + und x, zentriertes Plus und Schließen, Büroklammer für KI-Anhänge; Familie eines Bauteils oder einer Tür tauschen.
 - Wandgewicht nach Schichten, Dachumriss bearbeiten, Flachdach bei Neigung 0; die Bibliothekskarte zeigt Detailgrad, Oberflächen und ähnliche Familien.

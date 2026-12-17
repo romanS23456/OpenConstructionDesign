@@ -91,13 +91,15 @@ def derive_geometry(meshes, selector):
             raise ModelGeometryError(f"{m.name or m.guid}: possible interference in lintel volume")
     supports = [[], []]
     for m in meshes:
-        if (m is h or not m.support_candidate or m.lo[2] >= h.lo[2]-EPS
-                or m.hi[2] < h.lo[2]-EPS):
+        if m is h or m.lo[2] >= h.lo[2]-EPS or m.hi[2] < h.lo[2]-EPS:
             continue
         a, b = max(h.lo[axis],m.lo[axis]), min(h.hi[axis],m.hi[axis])
         y0, y1 = max(h.lo[transverse],m.lo[transverse]), min(h.hi[transverse],m.hi[transverse])
         if b-a <= EPS or y1-y0 <= EPS:
             continue
+        # An unrecognized underside contact invalidates the two-seat assumption.
+        if not m.support_candidate:
+            raise ModelGeometryError(f"{m.name or m.guid}: unsupported IFC element contacts the lintel underside")
         if m.hi[2] > h.lo[2]+EPS:
             raise ModelGeometryError(f"{m.name or m.guid}: geometry penetrates the lintel seat")
         if not rectangular(m) or sizes[transverse]-(y1-y0) > EPS:
