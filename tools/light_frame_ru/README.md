@@ -1,0 +1,48 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+# Russian light-frame wall pilot
+
+**Preview only — not for construction or material procurement.**
+
+This is an experimental, standalone Python companion generator that produces OCD Lua geometry. It does not modify the existing timber generator, normative pack, FEM solver or graphical interface. The first supported case is a single straight wall with optional rectangular window and floor-level rough door openings. The pilot uses ordinary nominal 50 × 100, 50 × 150 and 50 × 200 mm boards. These sections and input stud spacing are project constraints, not normative design recommendations.
+
+## Run
+
+From the repository root, with Python 3.10+ and no third-party Python packages:
+
+```sh
+python3 tools/light_frame_ru/generator.py --input tools/light_frame_ru/example.json --out frame-preview
+python3 -m unittest discover -s tools/light_frame_ru -v
+python3 tools/light_frame_ru/beam_reference.py
+```
+
+The example is synthetic; it is not a designed wall for an actual house. It yields 31 separate board solids and a gross geometric timber volume of 0.414375 cubic metres, including full-length top plates, studs, explicit proposed headers and rough opening framing. All geometry is in integer millimetres; output Lua converts to metres. The output folder must not already exist. Unknown input keys and unsupported geometry are rejected.
+
+- `preview_report.json`: geometry, member IDs, dimensions, quantities and pending normative checks.
+- `preview_not_for_construction.lua`: a script for OCD's existing Lua API.
+- `cut_list_preview.csv`: theoretical part dimensions for debugging only, explicitly marked as not for construction. It has no tolerances, saw kerf, waste, purchasing lengths or fabrication approval.
+
+## Native integration (not yet verified)
+
+With a separately built and compatible OCD CLI, attempt the native smoke test:
+
+```sh
+ddc run --new frame-preview/preview_not_for_construction.lua --out panel-preview.ddc
+ddc info panel-preview.ddc --verify --json
+```
+
+The recipe uses the existing rectangular-profile extrusion and IFC-member APIs. The tests execute emitted Lua against a mock host using Lua 5.4 if available; they do not prove native geometry, IFC export or editable analytical beam behaviour. Native CLI and GUI checks remain required. Do not treat geometric integrity as structural adequacy.
+
+## Normative boundary
+
+The requirements manifest records SP 352.1325800.2017, its observed amendment 1, clause 5.2 and the referenced SP 20.13330, SP 22.13330 and SP 64.13330. Exact applicable editions, amendments, provisions and calculation methods still require independent confirmation. No partial check is labelled a normative pass. All engineering checks remain `not_evaluated`. The output always has `construction_ready: false`, and the CLI refuses `--require-construction-ready` without creating output.
+
+The pilot does not select or calculate recommended header plies, board sizes or stud spacing from loads. They are explicit concept inputs. There is no analysis of strength, bearing, stability, deflection, sheathing, connections, anchorage, uplift, fire, moisture, enclosure, roof/floor interaction, corners or foundation. It cannot provide a whole-building design. Do not use any generated output to build, cut or purchase materials.
+
+## Verification roadmap
+
+1. Confirm normative applicability, editions, amendment dates, and clause-by-clause requirements with a qualified structural engineer.
+2. Add non-overridable calculation rules for loads and combinations, timber grades, actual dimensions, material properties, support conditions and limit states, with traceable normative references and regression cases.
+3. Compare the native FEM solver and independent SCAD calculations on analytical benchmarks, then on representative members, connections and complete panels. The separate `beam_reference.py` is an exact-arithmetic, synthetic simply-supported uniformly loaded beam benchmark, not an SP compliance calculation. No SCAD comparison has been performed.
+4. Verify native geometry and model persistence, then extend to wall joints, wall systems, bracing, floors, roofs and foundations. Release for actual construction requires independently checked engineering calculations and applicable professional review.
+
+The Russian standards source URLs and specific missing checks are recorded in `requirements.json`.
