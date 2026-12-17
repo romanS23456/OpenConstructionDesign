@@ -4,6 +4,8 @@
 
 from lintel_check import fields, label, number
 
+REACTION_TOLERANCE_KN = 0.001
+
 
 def check_bearing(report, inputs):
     fields(inputs, ("member_id", "basis", "contact"), ("cases", "model_ifc_sha256"))
@@ -32,16 +34,26 @@ def check_bearing(report, inputs):
 
     raw = inputs.get("cases")
     cases = []
+    mismatches = []
+    calculated = {row["id"]: row for row in report.get("cases", [])}
     if raw is not None and (not isinstance(raw, list) or len(raw) > 100):
         raise ValueError("bearing cases must be null or a list of up to 100 cases")
     for item in raw or []:
         c = fields(item, ("id", "reaction_source", "resistance_source", *sides))
         row = {name: label(c[name], name) for name in ("id", "reaction_source", "resistance_source")}
+        same_case = calculated.get(row["id"])
+        row["reaction_binding"] = "beam_calculation" if same_case is not None else "separately_supplied"
         for side in sides:
             side_input = fields(c[side], ("reaction_kn", "design_resistance_mpa"))
             force = number(side_input["reaction_kn"], "compressive reaction kN", 10000)
             resistance = number(side_input["design_resistance_mpa"], "bearing resistance MPa", 1000,
                                 positive=True)
+            if same_case is not None:
+                authoritative = same_case[f"reaction_{side}_kn"]
+                if abs(force-authoritative) > REACTION_TOLERANCE_KN:
+                    mismatches.append({"id": row["id"], "side": side,
+                                       "supplied_kn": force, "calculated_kn": authoritative})
+                force = authoritative
             area = contact[side]["area_mm2"]
             capacity = resistance*area/1000
             row[side] = {
@@ -53,7 +65,11 @@ def check_bearing(report, inputs):
     if len({c["id"] for c in cases}) != len(cases):
         raise ValueError("bearing case IDs must be unique")
     exceeds = any(c[s]["exceeds_input_resistance"] for c in cases for s in sides)
-    if not cases:
+    if mismatches:
+        status = "BLOCKED_REACTION_MISMATCH"
+    elif basis == "project_uls" and any(c["reaction_binding"] == "beam_calculation" for c in cases):
+        status = "BLOCKED_PROJECT_CASE_IS_SCREENING"
+    elif not cases:
         status = "BLOCKED_MISSING_BEARING_CASES"
     elif basis == "trial":
         status = "TRIAL_ONLY"
@@ -65,7 +81,8 @@ def check_bearing(report, inputs):
         "schema": "ocd.light_frame_ru.bearing_comparison.v1",
         "status": status, "input_basis": basis, "construction_ready": False,
         "member_id": report["member_id"], "model_ifc_sha256": actual_sha,
-        "contact": contact, "cases": cases,
+        "contact": contact, "cases": [] if status.startswith("BLOCKED") else cases,
+        "mismatches": mismatches, "reaction_tolerance_kn": REACTION_TOLERANCE_KN,
         "scope": "Mean compression across grain at supplied bearing contacts only.",
         "not_evaluated": ["validity_and_completeness_of_project_combinations",
                           "actual_effective_contact", "resistance_selection",

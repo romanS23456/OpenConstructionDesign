@@ -38,6 +38,44 @@ class BearingTests(unittest.TestCase):
         self.assertAlmostEqual(c["right"]["capacity_kn"], 15)
         self.assertTrue(c["right"]["exceeds_input_resistance"])
 
+    def test_same_case_cannot_override_calculated_reactions(self):
+        r = evaluate(spec())
+        s = payload()
+        s["cases"][0]["id"] = r["cases"][1]["id"]
+        s["cases"][0]["right"]["reaction_kn"] = 0
+        out = check_bearing(r, s)
+        self.assertEqual(out["status"], "BLOCKED_REACTION_MISMATCH")
+        self.assertEqual(out["cases"], [])
+        self.assertGreater(next(m["calculated_kn"] for m in out["mismatches"] if m["side"] == "right"), 15)
+
+        for side in ("left", "right"):
+            s["cases"][0][side]["reaction_kn"] = round(r["cases"][1][f"reaction_{side}_kn"], 3)
+        out = check_bearing(r, s)
+        self.assertEqual(out["status"], "TRIAL_ONLY")
+        self.assertEqual(out["cases"][0]["right"]["reaction_kn"], r["cases"][1]["reaction_right_kn"])
+        self.assertEqual(out["cases"][0]["reaction_binding"], "beam_calculation")
+        s["basis"] = "project_uls"
+        out = check_bearing(r, s)
+        self.assertEqual(out["status"], "BLOCKED_PROJECT_CASE_IS_SCREENING")
+        self.assertEqual(out["cases"], [])
+
+    def test_cli_blocks_conflicting_same_case(self):
+        cli = Path(__file__).with_name("lintel_check.py")
+        with tempfile.TemporaryDirectory() as td:
+            base, bearing = Path(td)/"beam.json", Path(td)/"bearing.json"
+            base.write_text(json.dumps(spec()), encoding="utf-8")
+            s = payload()
+            s["cases"][0]["id"] = "trial-25"
+            s["cases"][0]["right"]["reaction_kn"] = 0
+            bearing.write_text(json.dumps(s), encoding="utf-8")
+            run = subprocess.run([sys.executable, str(cli), "--input", str(base),
+                                  "--bearing", str(bearing)], capture_output=True,
+                                 encoding="utf-8", check=False)
+            self.assertEqual(run.returncode, 2, run.stderr)
+            row=json.loads(run.stdout)
+            self.assertEqual(row["bearing_check"]["status"], "BLOCKED_REACTION_MISMATCH")
+            self.assertFalse(row["construction_ready"])
+
     def test_project_comparison_exceedance_and_exact_limit(self):
         s = payload("project_uls")
         self.assertEqual(check_bearing(self.report, s)["status"], "INPUT_RESISTANCE_EXCEEDED")

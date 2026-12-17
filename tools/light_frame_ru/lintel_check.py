@@ -180,7 +180,7 @@ def main():
     bearing_status = report.get("bearing_check", {}).get("status")
     if bearing_status == "INPUT_RESISTANCE_EXCEEDED":
         return 3
-    if bearing_status == "BLOCKED_MISSING_BEARING_CASES":
+    if bearing_status and bearing_status.startswith("BLOCKED"):
         return 2
     return 0 if report["status"] == "SCREENING_ONLY" else 2
 

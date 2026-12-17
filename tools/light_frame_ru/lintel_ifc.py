@@ -22,15 +22,16 @@ class Mesh:
     hi: tuple
     vertices: tuple
     triangles: tuple
+    support_candidate: bool
 
 
-def mesh(name, guid, vertices, triangles):
+def mesh(name, guid, vertices, triangles, *, support_candidate=True):
     vs, ts = tuple(vertices), tuple(triangles)
     if not vs or any(len(p) != 3 or not all(isfinite(x) for x in p) for p in vs):
         raise ModelGeometryError(f"{name or guid}: invalid vertices")
     lo = tuple(min(p[i] for p in vs) for i in range(3))
     hi = tuple(max(p[i] for p in vs) for i in range(3))
-    return Mesh(name, guid, lo, hi, vs, ts)
+    return Mesh(name, guid, lo, hi, vs, ts, support_candidate)
 
 
 def rectangular(m):
@@ -68,7 +69,7 @@ def rectangular(m):
 
 
 def derive_geometry(meshes, selector):
-    matches = [m for m in meshes if selector in (m.name, m.guid)]
+    matches = [m for m in meshes if m.support_candidate and selector in (m.name, m.guid)]
     if len(matches) != 1:
         raise ModelGeometryError("member selector must match exactly one IFC element")
     h = matches[0]
@@ -79,9 +80,19 @@ def derive_geometry(meshes, selector):
     transverse = 1-axis
     if sizes[axis] <= max(sizes[transverse], sizes[2]) + EPS:
         raise ModelGeometryError("cannot identify a unique horizontal lintel span axis")
+    # Conservative box contact check against the entire lintel volume, not just
+    # the underside. AABB overlap alone does not establish an exact collision
+    # for complex neighbors, but it must block this screening.
+    for m in meshes:
+        if m is h:
+            continue
+        overlap = [min(u,v)-max(a,b) for u,v,a,b in zip(h.hi,m.hi,h.lo,m.lo)]
+        if min(overlap) > EPS:
+            raise ModelGeometryError(f"{m.name or m.guid}: possible interference in lintel volume")
     supports = [[], []]
     for m in meshes:
-        if m is h or m.lo[2] >= h.lo[2]-EPS or m.hi[2] < h.lo[2]-EPS:
+        if (m is h or not m.support_candidate or m.lo[2] >= h.lo[2]-EPS
+                or m.hi[2] < h.lo[2]-EPS):
             continue
         a, b = max(h.lo[axis],m.lo[axis]), min(h.hi[axis],m.hi[axis])
         y0, y1 = max(h.lo[transverse],m.lo[transverse]), min(h.hi[transverse],m.hi[transverse])
@@ -132,10 +143,10 @@ def read_ifc(path, selector):
                     if getattr(u, "UnitType", None) == "LENGTHUNIT"]
     if len(length_units) != 1:
         raise ModelGeometryError("IFC must declare exactly one length unit")
-    elements = [e for e in model.by_type("IfcElement") if e.is_a() in ELEMENTS
-                and e.Representation]
+    elements = [e for e in model.by_type("IfcElement") if e.Representation
+                and not e.is_a("IfcFeatureElement") and not e.is_a("IfcVirtualElement")]
     if len(elements) > 500:
-        raise ModelGeometryError("use a panel-only IFC export with no more than 500 candidate elements")
+        raise ModelGeometryError("use a panel-only IFC export with no more than 500 represented physical elements")
     settings = ifcopenshell.geom.settings()
     settings.set("use-world-coords", True)
     settings.set("convert-back-units", False)  # IfcOpenShell world-space output is in metres.
@@ -147,7 +158,7 @@ def read_ifc(path, selector):
             coords, triangles = shape.geometry.verts, shape.geometry.faces
             vs = [tuple(1000*x for x in coords[n:n+3]) for n in range(0,len(coords),3)]
             ts = [triangles[n:n+3] for n in range(0,len(triangles),3)]
-            result.append(mesh(name, guid, vs, ts))
+            result.append(mesh(name, guid, vs, ts, support_candidate=e.is_a() in ELEMENTS))
         except (ValueError, RuntimeError) as exc:
             raise ModelGeometryError(f"{name or guid}: IFC geometry could not be read") from exc
     if sha256(path.read_bytes()).hexdigest() != digest:

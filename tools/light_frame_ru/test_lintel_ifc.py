@@ -38,6 +38,16 @@ class LintelIfcGeometryTest(unittest.TestCase):
             self.assertEqual(evidence["right_support"]["name"], "R")
             self.assertEqual(evidence["longitudinal_axis"], ("Y" if swap else "X"))
 
+    def test_blocks_embedded_conflict_but_keeps_face_contact(self):
+        m = example()
+        contact = box("TOUCH",(350,150,2300),(700,165,2450))
+        self.assertEqual(derive_geometry(m+[contact], "H01")[0]["clear_opening_mm"], 890)
+        for obj in (box("INSIDE",(425,25,2320),(575,125,2420)),
+                    box("FROM-SIDE",(425,140,2310),(575,180,2440)),
+                    box("FROM-TOP",(425,10,2440),(575,80,2520))):
+            with self.assertRaisesRegex(ModelGeometryError,"interference"):
+                derive_geometry(m+[obj], "H01")
+
     def test_gap_partial_width_and_duplicate_are_blocked(self):
         for model in (example(gap=1), example(right_width=130),
                       example()+[box("L2",(100,0,0),(150,150,2300))],

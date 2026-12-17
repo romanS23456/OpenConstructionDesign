@@ -86,7 +86,7 @@ python3 tools/light_frame_ru/lintel_check.py --ifc panel.ifc --member "HEADER-01
 ```
 
 Select the beam by its exact IFC name or GlobalId. Supply a panel-only IFC (up to
-500 represented beams, members, columns, or building-element proxies). The program
+500 represented physical elements; beams, members, columns, or building-element proxies are eligible as supports). The program
 reads tessellated geometry in world coordinates and checks the six exterior faces.
 It supports rectangular members aligned to project X/Y, with one full-width
 rectangular geometric seat at each end. It stops for missing, ambiguous, partial,
@@ -123,3 +123,53 @@ output flags numerical exceedance (exit 3); otherwise it reports only that
 there is no exceedance in the supplied cases. This is not a compliance
 decision, including when all provided cases come from a project model. The
 existing beam analysis retains its original status and fail-closed behavior.
+
+## Panel transfer and integrated verification
+
+```sh
+python3 tools/light_frame_ru/transfer_panel.py --input panel-local-mm.json --out transfer
+ddc run --new transfer/transfer_preview.lua --out panel.ddc
+ddc info panel.ddc --verify --json
+ddc open panel.ddc --export ifc panel.ifc --export obj panel.obj
+python3 tools/light_frame_ru/transfer_panel.py --verify-report transfer/transfer_report.json --obj panel.obj
+python3 tools/light_frame_ru/lintel_check.py --ifc panel.ifc --member "AF_TRANSFER_0004 1000x150" --loads loads.json
+```
+
+The example member name is illustrative; use the manifest's `native_id` and the
+exported IFC member name or GlobalId. Supply explicit millimetre geometry in the
+transfer schema; arbitrary rotations, positive board overlaps, and blocked
+openings are not supported. Use a documented local origin for export; verify the
+native output rather than assuming it preserved coordinates. No project fixtures
+are needed for the unit tests or published with this tool.
+
+For the same case ID, the bearing comparison uses the beam's calculated reaction.
+A difference greater than 0.001 kN on either end blocks the comparison (exit 2);
+the external value cannot replace the calculation. A beam screening case also
+cannot be relabelled as project ULS. An unrelated project case with its own
+calculation provenance and the required model fingerprint is still accepted as
+separately supplied, not independently authenticated. The IFC check blocks on a
+possible whole-lintel interference with any represented physical element in the
+panel export, not just the seats. This is a conservative box check, not a clash
+analysis of the entire building; complex bounding boxes may require manual
+review, and face contact within coordinate tolerance does not count as overlap.
+
+## Native implementation direction
+
+Permanent product capabilities belong in the existing Rust crates. Keep this
+Python suite as an independent reference, transfer tool and regression harness.
+Use the existing native FEM library rather than starting a separate solver.
+
+- Generation: `ddc-gen`, based on validated native BIM elements in `ddc-model`.
+- Model extraction and collision checks: reuse `ddc-model` and `ddc-geom`.
+- Structural inputs, provenance and result storage: `ddc-calc`; use `ddc-fem`
+  for mechanics and compare external project results with SCAD independently.
+- Verified normative rules, quantities, schedules and drawings: add alongside
+  the existing Rust model and application tools; expose through the app and MCP
+  only after reproducible tests link inputs, model revision and results.
+
+The first Rust slice, `ddc_fem::lintel_screen`, calls the existing FEM solver
+for one simply supported rectangular member under explicitly supplied vertical
+loads. Its tests compare reactions and displacements against independent
+reference cases. It is not yet a native BIM-selection, normative, CLI or GUI
+workflow. Port geometry extraction, case binding and audit reporting next;
+do not infer roof loads or design approval from a geometry-only test.
