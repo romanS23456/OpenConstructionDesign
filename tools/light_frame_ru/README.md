@@ -42,6 +42,25 @@ This is headless automation on new files, not interactive editing of an existing
 window, a native analytical-frame generator, or structural approval. The Python
 unit tests also exercise emitted Lua against a mock host when Lua is available.
 
+
+## Native window move (one isolated pilot panel)
+
+Use the `before/panel.ddc` from the native round-trip above. Open it in OCD, open
+the project/File menu, then choose **Timber pilot: move window**. The editor
+recognizes the complete `OCD_DEMO` panel geometry, not just its name. In the
+**Left edge of opening, mm** field, change 650 to 1350. **Preview** updates the
+proposed board list without changing the model. **Apply** moves the opening,
+updates the framing, and records one undoable operation. **Copy cut list CSV**
+copies the currently shown (proposed or current) preview list with the
+`PREVIEW_NOT_FOR_CONSTRUCTION` status. Use Save As for the reviewed model.
+
+This command supports only this isolated pilot (4200 × 3000 × 150 mm, one
+900 × 1200 mm rough opening at a 900 mm sill height). It does not edit general
+BIM windows or TF-01. It will refuse a preview from a changed model or a different
+open document. After Apply, old revision-bound lintel cases are stale; run a
+new trial for the saved revision. The cut list and all checks remain previews,
+not verified engineering or fabrication documents.
+
 ## Normative boundary
 
 The requirements manifest records SP 352.1325800.2017, its observed amendment 1, clause 5.2 and the referenced SP 20.13330, SP 22.13330 and SP 64.13330. Exact applicable editions, amendments, provisions and calculation methods still require independent confirmation. No partial check is labelled a normative pass. All engineering checks remain `not_evaluated`. The output always has `construction_ready: false`, and the CLI refuses `--require-construction-ready` without creating output.

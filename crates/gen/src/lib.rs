@@ -12,6 +12,7 @@ mod columns;
 mod family;
 mod floor;
 pub mod hangar;
+pub mod light_frame_preview;
 mod lang;
 mod layout;
 mod params;
